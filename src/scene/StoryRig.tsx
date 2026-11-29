@@ -1,0 +1,183 @@
+import { useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+
+import { STILL } from '../lib/debug';
+import { prefersReducedMotion } from '../lib/media';
+import {
+  CLOSEUP_EXTRA_MM,
+  CLOSEUP_LIFT,
+  DURATION,
+  EXPLODE,
+  EXPLODE_MM,
+  EXPLODE_PARTS,
+  METAL,
+  MOVES,
+  POSES,
+  REASSEMBLE,
+  signalSceneReady,
+  story,
+  type Pose,
+} from '../story/config';
+import { applyEnvSweep } from './envRegistry';
+import { parts } from './parts';
+
+/** Size of the whole watch (with strap) in world units, for framing. */
+export const WATCH_FRAME = { width: 2.0, height: 3.42 };
+
+const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
+const power3Out = (x: number) => 1 - (1 - x) ** 3;
+
+const POSE_KEYS = Object.keys(POSES.hero) as (keyof Pose)[];
+
+/** Steel and yellow gold, as metal reflectance colours. */
+const METALS = {
+  brushedSteel: ['#c3c4c8', '#e2c58c'],
+  polishedSteel: ['#cfd0d4', '#efd39b'],
+  bezelSteel: ['#cfd0d4', '#efd39b'],
+  handSteel: ['#eceef1', '#f6e2b4'],
+  handShade: ['#55575c', '#86704a'],
+} as const;
+
+const SCENE_ENV_Y = Math.PI * 0.15;
+
+/**
+ * Drives the camera, the watch and its parts from the story's progress
+ * value. Nothing here creates tweens: it only reads numbers.
+ */
+export function StoryRig({ mobile, children }: { mobile: boolean; children: React.ReactNode }) {
+  const root = useRef<THREE.Group>(null);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const size = useThree((s) => s.size);
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const reduced = useMemo(() => prefersReducedMotion(), []);
+
+  const tmp = useMemo(
+    () => ({
+      pose: { ...POSES.hero } as Pose,
+      pivot: new THREE.Vector3(),
+      mv: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      right: new THREE.Vector3(),
+      up: new THREE.Vector3(),
+      fwd: new THREE.Vector3(),
+      worldUp: new THREE.Vector3(0, 1, 0),
+      colA: new THREE.Color(),
+      colB: new THREE.Color(),
+      groups: null as Record<string, THREE.Object3D | undefined> | null,
+    }),
+    [],
+  );
+
+  /** Transition progress with the house ease; a hard cut with reduced motion. */
+  const ease = (x: number) => (reduced ? (x >= 0.5 ? 1 : 0) : power3Out(clamp01(x)));
+
+  const frames = useRef(0);
+
+  useFrame(({ clock }) => {
+    const watch = root.current;
+    if (!watch) return;
+    // A couple of frames after mount everything has compiled and drawn once.
+    if (++frames.current === 3) signalSceneReady();
+    const s = story.p * DURATION;
+
+    // --- Pose: the last camera move that has started, eased.
+    const pose = tmp.pose;
+    Object.assign(pose, POSES.hero);
+    for (const [from, to, start, end] of MOVES) {
+      if (s < start) break;
+      const k = ease((s - start) / (end - start));
+      for (const key of POSE_KEYS) pose[key] = POSES[from][key] + (POSES[to][key] - POSES[from][key]) * k;
+    }
+
+    // --- Watch orientation, with a slow idle sway when allowed.
+    const sway = STILL || reduced ? 0 : Math.sin((clock.getElapsedTime() / 28) * Math.PI * 2) * 0.06;
+    watch.rotation.set(pose.pitch, pose.yaw + sway, 0, 'YXZ');
+
+    // --- Exploded view and close-up lift.
+    if (!tmp.groups && parts.watch) {
+      tmp.groups = Object.fromEntries(EXPLODE_PARTS.map((n) => [n, parts.watch!.getObjectByName(n)]));
+    }
+    let anyExplode = 0;
+    const lift = ease((s - CLOSEUP_LIFT.start) / CLOSEUP_LIFT.length) * (1 - ease((s - REASSEMBLE.start) / 70));
+    EXPLODE_PARTS.forEach((name, i) => {
+      const out = ease((s - (EXPLODE.start + i * EXPLODE.stagger)) / EXPLODE.length);
+      const back = ease((s - (REASSEMBLE.start + (EXPLODE_PARTS.length - 1 - i) * REASSEMBLE.stagger)) / REASSEMBLE.length);
+      const k = out * (1 - back);
+      anyExplode = Math.max(anyExplode, k);
+      const g = tmp.groups?.[name];
+      if (g) g.position.z = k * EXPLODE_MM[i] + lift * CLOSEUP_EXTRA_MM[i];
+    });
+    if (mobile) {
+      // Narrow screens: centred subject above a text band at the bottom. The
+      // exploded stack needs more room, and the close-up stays above the text.
+      pose.sx = 0.5;
+      pose.sy = 0.36;
+      // Near profile the strap loop is far wider than the watch's face.
+      const profile = THREE.MathUtils.smoothstep(Math.abs(pose.yaw), 1.0, 1.3);
+      pose.dist *= (1.08 + 0.4 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
+      pose.dist = THREE.MathUtils.lerp(pose.dist, Math.max(pose.dist, 0.82), pose.focus);
+    }
+    const movement = tmp.groups?.movement;
+    if (movement) movement.visible = anyExplode > 0.001 || pose.focus > 0.001;
+
+    // --- Steel to yellow gold.
+    const metal = ease((s - METAL.start) / METAL.length);
+    if (parts.materials) {
+      for (const [name, [steel, gold]] of Object.entries(METALS)) {
+        const m = parts.materials[name as keyof typeof METALS];
+        m.color.copy(tmp.colA.set(steel)).lerp(tmp.colB.set(gold), metal);
+      }
+    }
+
+    // --- Intro: darkness, then a soft light sweeps across.
+    const intro = story.intro;
+    // Hold the dark a beat, then light rises while it travels across.
+    const exposure = reduced ? 1 : THREE.MathUtils.smootherstep(intro, 0.12, 0.7);
+    const sweep = reduced ? 1 : power3Out(clamp01((intro - 0.12) / 0.85));
+    gl.toneMappingExposure = exposure;
+    const sweepOffset = (1 - sweep) * -Math.PI * 0.7;
+    applyEnvSweep(sweepOffset);
+    scene.environmentRotation.set(0, SCENE_ENV_Y + sweepOffset, 0);
+    if (parts.keyLight) {
+      parts.keyLight.position.set(-3.5 - (1 - sweep) * 9, 4, 5);
+      parts.keyLight.intensity = 1.6 * exposure;
+    }
+    parts.floor?.setOpacity(exposure * (1 - Math.max(anyExplode, pose.focus)));
+
+    // --- Camera.
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const aspect = size.width / size.height;
+    const fitH = WATCH_FRAME.height / (2 * t * (mobile ? 0.66 : 0.78));
+    const fitW = WATCH_FRAME.width / (2 * t * aspect * (mobile ? 0.8 : 0.5));
+    const dist = Math.max(fitH, fitW) * pose.dist;
+
+    watch.updateMatrixWorld(true);
+    tmp.pivot.set(0, 0, 0);
+    if (movement && pose.focus > 0) {
+      movement.localToWorld(tmp.mv.set(0, 0, -1.8));
+      tmp.pivot.lerp(tmp.mv, pose.focus);
+    }
+
+    const az = THREE.MathUtils.degToRad(pose.az);
+    const el = THREE.MathUtils.degToRad(pose.el);
+    tmp.dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    tmp.fwd.copy(tmp.dir).negate();
+    tmp.right.crossVectors(tmp.fwd, tmp.worldUp).normalize();
+    tmp.up.crossVectors(tmp.right, tmp.fwd).normalize();
+    const visH = 2 * dist * t;
+    const visW = visH * aspect;
+    // Pan so the subject sits at (sx, sy) on screen.
+    tmp.pivot
+      .addScaledVector(tmp.right, -(pose.sx - 0.5) * visW)
+      .addScaledVector(tmp.up, (pose.sy - 0.5) * visH);
+    camera.position.copy(tmp.pivot).addScaledVector(tmp.dir, dist);
+    camera.near = Math.max(dist * 0.02, 0.02);
+    camera.far = dist + 30;
+    camera.lookAt(tmp.pivot);
+    camera.updateProjectionMatrix();
+  });
+
+  return <group ref={root}>{children}</group>;
+}

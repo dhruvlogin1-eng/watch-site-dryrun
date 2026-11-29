@@ -73,16 +73,123 @@ body {
   margin: 0;
 }
 
-.brand {
+/* ---- Scroll story ---------------------------------------------------- */
+
+.story-section {
+  position: relative;
+}
+
+/* Each section's text lives in a sticky full-screen frame. The frame never
+   takes pointer events, so the page stays scrollable everywhere. */
+.story-frame {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+}
+
+.hero {
   position: absolute;
   left: var(--gutter);
   bottom: calc(var(--gutter) * 1.5);
+}
+
+.hero__label {
+  margin-bottom: 1.4rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.dot {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 0.9em;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.brand {
   font-size: clamp(3.5rem, 8.5vw, 8.5rem);
+}
+
+.scroll-cue {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--gutter) * 1.5);
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+/* Story copy: a narrow column beside the watch on desktop. */
+.copy {
+  position: absolute;
+  top: 50%;
+  width: min(30vw, 26rem);
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.copy--left {
+  left: var(--gutter);
+}
+
+.copy--right {
+  right: var(--gutter);
+}
+
+.copy--low {
+  top: auto;
+  bottom: 14vh;
+  transform: none;
+}
+
+.copy .label {
+  margin-bottom: 1.6rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.num {
+  margin-right: 1.2em;
+  color: var(--accent);
+}
+
+.headline {
+  font-size: clamp(2.2rem, 3.4vw, 3.9rem);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
 }
 
 @media (max-width: 768px) {
   .brand {
     font-size: 23vw;
+  }
+
+  .hero__label {
+    margin-bottom: 1rem;
+  }
+
+  .scroll-cue {
+    display: none;
+  }
+
+  /* Phones: text in a band at the bottom; the watch is framed above it. */
+  .copy,
+  .copy--low {
+    top: auto;
+    bottom: 7vh;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    transform: none;
+  }
+
+  .headline {
+    font-size: clamp(1.9rem, 8.4vw, 2.4rem);
+  }
+
+  .copy .label {
+    margin-bottom: 0.9rem;
   }
 }
 
@@ -133,4 +240,9 @@ body {
   .grain {
     animation: none;
   }
+}
+
+/* Intro elements start hidden; the intro timeline (or reduced motion) shows them. */
+[data-intro] {
+  opacity: 0;
 }

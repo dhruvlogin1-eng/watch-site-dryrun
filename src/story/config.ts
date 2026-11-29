@@ -1,0 +1,79 @@
+/*
+ * The scroll story, in one place. Every position is in "scroll units":
+ * 1 unit = 1vh of scroll. The scrubbed timeline runs from 0 to DURATION and
+ * the 3D rig derives everything from that single value.
+ */
+
+/** Section heights in vh. The text in each sits in a sticky 100vh frame. */
+export const SECTION_VH = [160, 260, 400, 340, 320] as const;
+export const DURATION = SECTION_VH.reduce((a, b) => a + b, 0) - 100;
+
+/** Resolves once the 3D scene has rendered its first frame with all assets. */
+let markReady: () => void = () => undefined;
+export const sceneReady = new Promise<void>((resolve) => {
+  markReady = resolve;
+});
+export const signalSceneReady = () => markReady();
+
+/** Mutable story state, written by GSAP, read in useFrame. */
+export const story = {
+  /** Intro (section 1) on load: 0 dark, 1 fully revealed. */
+  intro: 0,
+  /** Scroll story progress, 0..1 across sections 1-5. */
+  p: 0,
+};
+
+export type Pose = {
+  /** Camera orbit around the subject, degrees. */
+  az: number;
+  el: number;
+  /** Distance as a multiple of the fitted hero distance. */
+  dist: number;
+  /** Where the subject sits on screen (0..1 from left / top). */
+  sx: number;
+  sy: number;
+  /** Watch orientation, radians. */
+  yaw: number;
+  pitch: number;
+  /** 0 = frame the whole watch, 1 = frame the movement. */
+  focus: number;
+};
+
+export const POSES: Record<'hero' | 'profile' | 'exploded' | 'movement' | 'materials', Pose> = {
+  hero: { az: 0, el: 4, dist: 1, sx: 0.5, sy: 0.5, yaw: -0.22, pitch: 0, focus: 0 },
+  profile: { az: 18, el: 9, dist: 1.02, sx: 0.6, sy: 0.5, yaw: -1.32, pitch: 0.03, focus: 0 },
+  exploded: { az: 12, el: 20, dist: 1.4, sx: 0.62, sy: 0.47, yaw: -0.85, pitch: -0.18, focus: 0 },
+  movement: { az: -6, el: 30, dist: 0.36, sx: 0.63, sy: 0.5, yaw: -0.5, pitch: -0.55, focus: 1 },
+  // Turned toward the text, but within the range where the dial stays black.
+  materials: { az: 0, el: 6, dist: 0.94, sx: 0.38, sy: 0.5, yaw: -0.4, pitch: 0, focus: 0 },
+};
+
+/** Camera moves: [from, to, start, end] in scroll units. */
+export const MOVES: [keyof typeof POSES, keyof typeof POSES, number, number][] = [
+  ['hero', 'profile', 60, 205],
+  ['profile', 'exploded', 320, 470],
+  ['exploded', 'movement', 720, 880],
+  ['movement', 'materials', 985, 1150],
+];
+
+/** Part order for the exploded view, and how far each lifts (mm, along the axis). */
+export const EXPLODE_PARTS = ['crystal', 'bezel', 'hands', 'dial', 'movement', 'caseBack'] as const;
+export const EXPLODE_MM = [58, 46, 36, 27, 15, -16];
+/** In the movement close-up the upper parts lift further, out of the camera's way. */
+export const CLOSEUP_EXTRA_MM = [80, 80, 80, 80, 0, 0];
+
+export const EXPLODE = { start: 450, stagger: 18, length: 70 };
+export const CLOSEUP_LIFT = { start: 720, length: 150 };
+export const REASSEMBLE = { start: 985, stagger: 14, length: 80 };
+export const METAL = { start: 1235, length: 55 };
+
+/** Text cues: [selector, inStart, outStart] in scroll units. Each fade is 20 units. */
+export const TEXT_CUES: [string, number, number | null][] = [
+  ['[data-cue="s2"]', 210, 295],
+  ['[data-cue="s3"]', 612, 692],
+  ['[data-cue="s4"]', 885, 958],
+  ['[data-cue="s5a"]', 1155, 1212],
+  ['[data-cue="s5b"]', 1295, null],
+];
+/** Hero wordmark scrolls away first. */
+export const HERO_OUT = { start: 20, length: 45 };

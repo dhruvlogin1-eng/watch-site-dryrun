@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { MeshTransmissionMaterial, useEnvironment } from '@react-three/drei';
 import * as THREE from 'three';
 
 import { HDRI_STUDIO } from '../../lib/assets';
+import { registerEnv } from '../envRegistry';
 import { crystalGeometry, crystalRimGeometry } from './geometry';
 
 /*
@@ -19,13 +20,22 @@ const RIM_ENV_ROTATION = new THREE.Euler(Math.PI * 0.06, Math.PI * 1.5, 0);
  * reflection only, added on top of the dial (cheap, no extra render pass).
  */
 export function Crystal({ mobile }: { mobile: boolean }) {
-  const dome = useMemo(() => crystalGeometry(), []);
+  const domeGeo = useMemo(() => crystalGeometry(), []);
   const rim = useMemo(() => crystalRimGeometry(), []);
   const env = useEnvironment({ files: HDRI_STUDIO });
+  const dome = useRef<THREE.Mesh>(null);
+  const rimMesh = useRef<THREE.Mesh>(null);
+  // Join the intro's light sweep.
+  useLayoutEffect(() => {
+    const d = dome.current?.material as THREE.MeshPhysicalMaterial | undefined;
+    const r = rimMesh.current?.material as THREE.MeshPhysicalMaterial | undefined;
+    if (d) registerEnv(d, DOME_ENV_ROTATION.x, DOME_ENV_ROTATION.y);
+    if (r) registerEnv(r, RIM_ENV_ROTATION.x, RIM_ENV_ROTATION.y);
+  }, [mobile]);
 
   return (
     <group name="crystal">
-      <mesh name="sapphire" geometry={dome} renderOrder={2}>
+      <mesh name="sapphire" ref={dome} geometry={domeGeo} renderOrder={2}>
         {mobile ? (
           <meshPhysicalMaterial
             color="#000000"
@@ -59,7 +69,7 @@ export function Crystal({ mobile }: { mobile: boolean }) {
           />
         )}
       </mesh>
-      <mesh name="sapphireRim" geometry={rim} renderOrder={3}>
+      <mesh name="sapphireRim" ref={rimMesh} geometry={rim} renderOrder={3}>
         <meshPhysicalMaterial
           color="#000000"
           metalness={0}

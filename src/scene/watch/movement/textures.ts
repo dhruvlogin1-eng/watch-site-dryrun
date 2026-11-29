@@ -73,7 +73,7 @@ export function cotesRoughnessMap(width = 256) {
   for (let x = 0; x < width; x++) {
     const u = x / width; // 0..1 across one stripe
     const d = Math.abs(u - 0.5) * 2; // 0 at the crest
-    const rough = 0.16 + 0.3 * d * d;
+    const rough = 0.27 + 0.08 * d * d; // a narrow range: fine, subtle stripes
     const v = Math.round(rough * 255);
     ctx.fillStyle = `rgb(${v},${v},${v})`;
     ctx.fillRect(x, 0, 1, 4);

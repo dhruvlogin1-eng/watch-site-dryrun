@@ -92,6 +92,9 @@ export function createWatchMaterials() {
     roughness: 0.6,
     normalMap: leatherNormalTexture(),
     normalScale: new THREE.Vector2(0.55, 0.55),
+    // Leather is not glossy: keep grazing reflections from turning it grey.
+    specularIntensity: 0.35,
+    envMapIntensity: 0.75,
     sheen: 0.18,
     sheenColor: new THREE.Color('#5a3a26'),
     sheenRoughness: 0.6,

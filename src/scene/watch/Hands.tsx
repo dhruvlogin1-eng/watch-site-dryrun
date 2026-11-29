@@ -1,12 +1,61 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type * as THREE from 'three';
+import * as THREE from 'three';
+
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { FROZEN_TIME } from '../../lib/debug';
 import { dauphineGeometry, hubGeometry, secondsHandGeometry } from './geometry';
 import type { WatchMaterials } from './materials';
 
 const TAU = Math.PI * 2;
+
+function plainNonIndexed(g: THREE.BufferGeometry) {
+  const n = g.index ? g.toNonIndexed() : g;
+  n.deleteAttribute('uv');
+  n.clearGroups();
+  return n;
+}
+
+/** Hour hand plus the pinion beneath it (pinion sits 0.65 mm lower). */
+function withPinion(hand: THREE.BufferGeometry) {
+  const litCount = hand.groups[0].count;
+  const pinion = plainNonIndexed(hubGeometry(1.05, 0.65).translate(0, 0, -0.65));
+  const lit = plainNonIndexed(hand.clone());
+  const all = mergeGeometries([lit, pinion])!;
+  // Keep the facet groups: pinion joins the lit group at the end.
+  all.clearGroups();
+  const shadedStart = hand.groups[1].start;
+  const shadedCount = hand.groups[1].count;
+  // Reorder: [lit facets][pinion] stay contiguous by building a new order.
+  const pos = all.attributes.position.array as Float32Array;
+  const nrm = all.attributes.normal.array as Float32Array;
+  const pinCount = pinion.attributes.position.count;
+  const total = all.attributes.position.count;
+  const order = [
+    ...Array.from({ length: litCount }, (_, i) => i),
+    ...Array.from({ length: pinCount }, (_, i) => total - pinCount + i),
+    ...Array.from({ length: shadedCount }, (_, i) => shadedStart + i),
+  ];
+  const p2 = new Float32Array(order.length * 3);
+  const n2 = new Float32Array(order.length * 3);
+  order.forEach((src, dst) => {
+    p2.set(pos.subarray(src * 3, src * 3 + 3), dst * 3);
+    n2.set(nrm.subarray(src * 3, src * 3 + 3), dst * 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p2, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(n2, 3));
+  g.addGroup(0, litCount + pinCount, 0);
+  g.addGroup(litCount + pinCount, shadedCount, 1);
+  return g;
+}
+
+/** Seconds hand plus its round cap. */
+function withCap(hand: THREE.BufferGeometry) {
+  const cap = plainNonIndexed(hubGeometry(0.4, 0.2).translate(0, 0, 0.32));
+  return mergeGeometries([plainNonIndexed(hand), cap])!;
+}
 
 /** Hour, minute and sweeping seconds hand, showing the visitor's local time. */
 export function Hands({ materials }: { materials: WatchMaterials }) {
@@ -16,11 +65,11 @@ export function Hands({ materials }: { materials: WatchMaterials }) {
 
   const geo = useMemo(
     () => ({
-      hour: dauphineGeometry(11.3, 1.18, 2.3, 0.36),
+      // The round pinion sits under the hour hand and turns with it unseen:
+      // merged into the hand's lit group to save a draw call.
+      hour: withPinion(dauphineGeometry(11.3, 1.18, 2.3, 0.36)),
       minute: dauphineGeometry(15.7, 0.98, 2.6, 0.32),
-      seconds: secondsHandGeometry(),
-      pinion: hubGeometry(1.05, 0.65),
-      cap: hubGeometry(0.4, 0.2),
+      seconds: withCap(secondsHandGeometry()),
     }),
     [],
   );
@@ -40,11 +89,9 @@ export function Hands({ materials }: { materials: WatchMaterials }) {
 
   return (
     <group name="hands">
-      <mesh name="pinion" geometry={geo.pinion} material={materials.handSteel} position-z={0.5} />
       <mesh name="hourHand" ref={hour} geometry={geo.hour} material={faceted} position-z={1.15} />
       <mesh name="minuteHand" ref={minute} geometry={geo.minute} material={faceted} position-z={1.7} />
       <mesh name="secondsHand" ref={second} geometry={geo.seconds} material={materials.goldAccent} position-z={2.2} />
-      <mesh name="secondsCap" geometry={geo.cap} material={materials.goldAccent} position-z={2.52} />
     </group>
   );
 }

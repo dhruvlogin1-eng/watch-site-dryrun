@@ -129,7 +129,12 @@ export function caseBackGeometry() {
       [16.7, -5.15, 0.5],
       [18.3, -4.55, 0.5],
       [18.9, -3.9, 0.2],
-      [0, -3.9],
+      // Inner face: a seat for the case, a sealing groove, then a polished field.
+      [17.6, -3.9, 0.1],
+      [17.45, -4.2, 0.08],
+      [16.3, -4.2, 0.08],
+      [16.15, -3.98, 0.08],
+      [0, -3.98],
     ]),
   );
 }
@@ -537,11 +542,24 @@ function strapSide(path: StrapPath, roundedTip: boolean) {
 
 const HALF_TURN = new THREE.Matrix4().makeRotationZ(Math.PI);
 
-/** Both strap sides as one geometry: leather and edge paint groups. */
-export function strapGeometry() {
+/**
+ * Both strap sides as one geometry (leather and edge paint groups), with the
+ * keeper loop folded into the leather group: one mesh, two draw calls.
+ */
+export function strapGeometry(keeper?: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }) {
   const buckleSide = strapSide(bucklePath, false);
   const tailSide = strapSide(tailPath, true).applyMatrix4(HALF_TURN);
-  return mergeByGroup([buckleSide, tailSide]);
+  const sides = [buckleSide, tailSide];
+  if (keeper) {
+    const k = keeper.geometry.clone().applyMatrix4(keeper.matrix).toNonIndexed();
+    k.clearGroups();
+    const n = k.attributes.position.count;
+    k.setIndex(Array.from({ length: n }, (_, i) => i));
+    k.addGroup(0, n, LEATHER);
+    k.computeVertexNormals();
+    sides.push(k);
+  }
+  return mergeByGroup(sides);
 }
 
 /** A single stitch: a small flattened capsule along Y. */

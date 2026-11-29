@@ -7,14 +7,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HDRI_STUDIO } from '../../../lib/assets';
 import {
   balanceShape,
-  bandShape,
   discShape,
   escapeWheelShape,
   gearShape,
   palletForkShapes,
   screwHalves,
 } from './shapes';
+import { arm, boss, outlineShape } from './outline';
 import { cotesRoughnessMap, perlageAnisotropyMap } from './textures';
+import { registerEnv } from '../../envRegistry';
 
 /*
  * A hand-wound movement, 30.4 mm across, built from code. Millimetres, with
@@ -172,16 +173,30 @@ function buildGeometry() {
   const plate = extrude(discShape(0, 0, 15.2), 1.2, 0.15, 96);
   plate.translate(0, 0, PLATE_TOP - 1.2);
 
-  // Bridges: train bridge over the going train and pallets, barrel bridge,
-  // balance cock. One geometry; group 0 = tops (Côtes de Genève), group 1 =
-  // polished bevels and flanks.
+  // Bridges: flowing outlines traced from smooth unions of tapered arms and
+  // round bosses. Train bridge over the going train and pallets, barrel
+  // bridge, balance cock. One geometry; group 0 = tops (Cotes de Geneve),
+  // group 1 = polished bevels (anglage) and flanks.
   const bridgeShapes = [
-    bandShape([CENTRE, THIRD, FOURTH, ESCAPE, FORK], 1.25),
-    bandShape([THIRD, v2(11.6, -6.6)], 1.5),
-    bandShape([BARREL, v2(-11.6, 8.2)], 1.7),
-    discShape(BARREL.x, BARREL.y, 4.2),
-    bandShape([v2(-13.9, -8.6), BALANCE], 1.1),
-    discShape(BALANCE.x, BALANCE.y, 1.35),
+    outlineShape([
+      arm(v2(12.4, -5.6), THIRD, 2.1, 1.3),
+      arm(THIRD, CENTRE, 1.3, 1.1),
+      arm(THIRD, FOURTH, 1.3, 1.15),
+      arm(FOURTH, ESCAPE, 1.15, 1.0),
+      arm(ESCAPE, FORK, 1.0, 0.85),
+      arm(FOURTH, v2(8.0, -12.2), 1.15, 1.75),
+      boss(CENTRE, 1.35),
+      boss(THIRD, 1.6),
+      boss(FOURTH, 1.45),
+      boss(ESCAPE, 1.25),
+      boss(FORK, 1.1),
+    ]),
+    outlineShape([
+      boss(BARREL, 4.0),
+      arm(BARREL, v2(-12.2, 8.4), 2.4, 1.9),
+      arm(BARREL, v2(-1.6, 12.8), 1.9, 1.45),
+    ], 1.6),
+    outlineShape([arm(v2(-14.2, -8.9), BALANCE, 2.1, 0.8), boss(BALANCE, 1.25)], 1.4),
   ];
   const bridges = new THREE.ExtrudeGeometry(bridgeShapes, {
     depth: BRIDGE_T - 0.36,
@@ -209,13 +224,17 @@ function buildGeometry() {
   const fork = extrude(palletForkShapes(forkLength), 0.2, 0.03, 6);
 
   // Jewels and screws (instanced).
-  const jewel = new THREE.SphereGeometry(0.5, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  // Ruby: a transmissive dome over an opaque dark core; the glass refracts
+  // the core, so the stone has depth: dark centre, lighter rim, bright glint.
+  const jewel = new THREE.SphereGeometry(0.5, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   jewel.rotateX(Math.PI / 2);
-  jewel.scale(1, 1, 0.45);
+  jewel.scale(1, 1, 0.5);
+  const jewelCore = new THREE.SphereGeometry(0.26, 16, 8);
+  jewelCore.scale(1, 1, 0.45);
   const screw = mergeGeometries(screwHalves().map((h) => plain(extrude(h, 0.3, 0.07, 16))))!;
   screw.computeVertexNormals();
 
-  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, screw };
+  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, jewelCore, screw };
 }
 
 const JEWELS: [number, number][] = [
@@ -228,13 +247,13 @@ const JEWELS: [number, number][] = [
 ];
 
 const SCREWS: [number, number, number][] = [
-  [11.0, -6.25, 0.4],
-  [-11.0, 7.85, 1.3],
-  [BARREL.x - 2.6, BARREL.y - 2.4, 2.2],
-  [BARREL.x + 2.9, BARREL.y + 1.6, 0.9],
-  [-13.2, -8.2, 2.7],
+  [11.3, -5.7, 0.4],
+  [8.1, -11.4, 2.0],
+  [-11.4, 8.1, 1.3],
+  [-1.9, 12.0, 2.6],
+  [BARREL.x + 2.3, BARREL.y - 1.9, 0.9],
+  [-13.3, -8.6, 2.7],
   [(CENTRE.x + THIRD.x) / 2, (CENTRE.y + THIRD.y) / 2, 1.8],
-  [(FOURTH.x + ESCAPE.x) / 2, (FOURTH.y + ESCAPE.y) / 2 + 0.1, 0.2],
 ];
 
 /** Hairspring: a flat Archimedean spiral, rebuilt each frame as it breathes. */
@@ -244,28 +263,32 @@ function createMaterials() {
   const anisotropyMap = perlageAnisotropyMap();
   anisotropyMap.repeat.set(1 / 7.2, 1 / 7.2); // 0.9 mm spots
   const cotes = cotesRoughnessMap();
-  cotes.repeat.set(1 / 2.4, 1);
+  cotes.repeat.set(1 / 1.1, 1); // fine 1.1 mm stripes
   cotes.rotation = Math.PI / 5;
 
   return {
+    // Darker rhodium grey with soft perlage, so the bridges and gilt train
+    // read on top of it.
     plate: new THREE.MeshPhysicalMaterial({
       name: 'platePerlage',
-      color: '#a9aaae',
+      color: '#74767b',
       metalness: 1,
-      roughness: 0.42,
-      anisotropy: 0.35,
+      roughness: 0.46,
+      anisotropy: 0.28,
       anisotropyMap,
-      envMapIntensity: 0.7, // a step darker than the bridges, so they read on top
+      envMapIntensity: 0.6,
     }),
+    // Bridge tops: subtle Geneva stripes. A little rougher and dimmer than
+    // mirror polish so they never wash out to white as the watch turns.
     bridgeTop: new THREE.MeshPhysicalMaterial({
       name: 'bridgeCotes',
-      color: '#d4d5d9',
+      color: '#aeafb3',
       metalness: 1,
       roughness: 1,
       roughnessMap: cotes,
-      anisotropy: 0.6,
+      anisotropy: 0.35,
       anisotropyRotation: Math.PI / 5,
-      clearcoat: 0.25,
+      envMapIntensity: 0.55,
     }),
     polished: new THREE.MeshPhysicalMaterial({
       name: 'movementPolished',
@@ -293,22 +316,24 @@ function createMaterials() {
     }),
     ruby: new THREE.MeshPhysicalMaterial({
       name: 'ruby',
-      color: '#8e0f1f',
+      color: '#ff5a66',
       metalness: 0,
-      roughness: 0.06,
+      roughness: 0.03,
+      transmission: 1,
+      thickness: 0.5,
+      attenuationColor: new THREE.Color('#7a0716'),
+      attenuationDistance: 0.12,
+      ior: 1.77,
       clearcoat: 1,
       clearcoatRoughness: 0.02,
-      ior: 1.77,
       specularIntensity: 1,
+      envMapIntensity: 1.6,
     }),
-    // Heat-blued screws, kept very dark so they read as near-black steel
-    // with a cold sheen rather than as a blue colour.
-    blued: new THREE.MeshPhysicalMaterial({
-      name: 'bluedScrew',
-      color: '#1d2639',
-      metalness: 1,
-      roughness: 0.2,
-      clearcoat: 0.8,
+    rubyCore: new THREE.MeshStandardMaterial({
+      name: 'rubyCore',
+      color: '#2c0309',
+      roughness: 0.35,
+      metalness: 0,
     }),
     hairspring: new THREE.MeshPhysicalMaterial({
       name: 'hairspring',
@@ -320,30 +345,35 @@ function createMaterials() {
   };
 }
 
-export function Movement(props: { visible?: boolean }) {
+/** Starts hidden; the story rig shows it for the exploded view and close-up. */
+export function Movement() {
   const geo = useMemo(() => buildGeometry(), []);
   const materials = useMemo(() => createMaterials(), []);
 
-  // Like the hands, the movement sees the studio turned so a softbox sits
-  // behind the camera: metals read as metal in close-up.
   const env = useEnvironment({ files: HDRI_STUDIO });
   useLayoutEffect(() => {
     for (const m of Object.values(materials)) {
       m.envMap = env;
-      m.envMapRotation.set(0, Math.PI * 0.75, 0);
+      // Studio turned so the plate and bridge tops never mirror the softbox
+      // head-on in the close-up: grey rhodium, not white.
+      registerEnv(m, 0, Math.PI * 0.25);
       m.needsUpdate = true;
     }
   }, [env, materials]);
 
   const jewels = useRef<THREE.InstancedMesh>(null);
+  const cores = useRef<THREE.InstancedMesh>(null);
   const screws = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     JEWELS.forEach(([x, y], i) => {
-      jewels.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.02));
+      jewels.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.06));
+      cores.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.02));
     });
-    jewels.current!.instanceMatrix.needsUpdate = true;
-    jewels.current!.computeBoundingSphere();
+    for (const mesh of [jewels.current!, cores.current!]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
     SCREWS.forEach(([x, y, rot], i) => {
       m.makeRotationZ(rot).setPosition(x, y, BRIDGE_TOP - 0.02);
       screws.current!.setMatrixAt(i, m);
@@ -431,7 +461,7 @@ export function Movement(props: { visible?: boolean }) {
 
 
   return (
-    <group name="movement" ref={group} visible={props.visible ?? true}>
+    <group name="movement" ref={group} visible={false}>
       <mesh name="mainPlate" geometry={geo.plate} material={[materials.plate, materials.polished]} />
       <mesh name="bridges" geometry={geo.bridges} material={[materials.bridgeTop, materials.polished]} />
 
@@ -462,8 +492,9 @@ export function Movement(props: { visible?: boolean }) {
         />
       </group>
 
+      <instancedMesh name="jewelCores" ref={cores} args={[geo.jewelCore, materials.rubyCore, JEWELS.length]} />
       <instancedMesh name="jewels" ref={jewels} args={[geo.jewel, materials.ruby, JEWELS.length]} />
-      <instancedMesh name="screws" ref={screws} args={[geo.screw, materials.blued, SCREWS.length]} />
+      <instancedMesh name="screws" ref={screws} args={[geo.screw, materials.polished, SCREWS.length]} />
     </group>
   );
 }
