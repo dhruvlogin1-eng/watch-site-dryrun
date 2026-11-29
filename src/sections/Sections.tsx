@@ -2,13 +2,14 @@ import { useRef } from 'react';
 
 import { SECTION_VH } from '../story/config';
 import { useStory } from '../story/useStory';
+import { Configurator } from './Configurator';
 
 const FOOTER_NOTICE = 'Fictional brand - demo only, no real products or payments';
 
 /**
- * The page. Sections 1-5 are the scroll story: each is a tall section with a
+ * The page. Sections 1-6 are the scroll story: each is a tall section with a
  * sticky full-screen frame holding its text, which fades in only after the
- * camera has settled. Sections 6-8 follow.
+ * camera has settled. Section 6 is the configurator; 7 and 8 follow.
  */
 export function Sections() {
   const storyRef = useRef<HTMLDivElement>(null);
@@ -72,9 +73,13 @@ export function Sections() {
             </div>
           </div>
         </section>
+        <section id="s6-configurator" className="story-section" style={{ height: `${SECTION_VH[5]}vh` }} aria-label="Configure">
+          <div className="story-frame">
+            <Configurator />
+          </div>
+        </section>
       </div>
 
-      <section id="s6-configurator" className="section" aria-label="Configure" />
       <section id="s7-reserve" className="section" aria-label="Reserve" />
       <footer id="s8-footer" className="section footer">
         <p className="label footer__notice">{FOOTER_NOTICE}</p>

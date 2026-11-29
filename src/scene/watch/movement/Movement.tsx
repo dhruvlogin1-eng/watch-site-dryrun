@@ -42,7 +42,7 @@ const L3 = -1.6;
 const L4 = -1.25;
 const WHEEL_T = 0.25;
 const BRIDGE_BOTTOM = -0.85;
-const BRIDGE_T = 0.8;
+const BRIDGE_T = 0.45; // thin bridges, as in fine finishing
 const BRIDGE_TOP = BRIDGE_BOTTOM + BRIDGE_T;
 
 const v2 = (x: number, y: number) => new THREE.Vector2(x, y);
@@ -179,34 +179,36 @@ function buildGeometry() {
   // group 1 = polished bevels (anglage) and flanks.
   const bridgeShapes = [
     outlineShape([
-      arm(v2(12.4, -5.6), THIRD, 2.1, 1.3),
-      arm(THIRD, CENTRE, 1.3, 1.1),
-      arm(THIRD, FOURTH, 1.3, 1.15),
-      arm(FOURTH, ESCAPE, 1.15, 1.0),
-      arm(ESCAPE, FORK, 1.0, 0.85),
-      arm(FOURTH, v2(8.0, -12.2), 1.15, 1.75),
-      boss(CENTRE, 1.35),
-      boss(THIRD, 1.6),
-      boss(FOURTH, 1.45),
-      boss(ESCAPE, 1.25),
-      boss(FORK, 1.1),
-    ]),
+      arm(v2(12.4, -5.6), THIRD, 1.65, 1.05),
+      arm(THIRD, CENTRE, 1.05, 0.9),
+      arm(THIRD, FOURTH, 1.05, 0.95),
+      arm(FOURTH, ESCAPE, 0.95, 0.82),
+      arm(ESCAPE, FORK, 0.82, 0.7),
+      arm(FOURTH, v2(8.0, -12.2), 0.95, 1.4),
+      boss(CENTRE, 1.1),
+      boss(THIRD, 1.3),
+      boss(FOURTH, 1.2),
+      boss(ESCAPE, 1.05),
+      boss(FORK, 0.95),
+    ], 0.55),
     outlineShape([
-      boss(BARREL, 4.0),
-      arm(BARREL, v2(-12.2, 8.4), 2.4, 1.9),
-      arm(BARREL, v2(-1.6, 12.8), 1.9, 1.45),
-    ], 1.6),
-    outlineShape([arm(v2(-14.2, -8.9), BALANCE, 2.1, 0.8), boss(BALANCE, 1.25)], 1.4),
+      boss(BARREL, 3.7),
+      arm(BARREL, v2(-12.2, 8.4), 2.0, 1.6),
+      arm(BARREL, v2(-1.6, 12.8), 1.6, 1.2),
+    ], 0.7),
+    outlineShape([arm(v2(-14.2, -8.9), BALANCE, 1.8, 0.7), boss(BALANCE, 1.05)], 0.6),
   ];
+  // A single flat 45-degree chamfer (anglage) all round: one crisp polished line.
+  const chamfer = 0.12;
   const bridges = new THREE.ExtrudeGeometry(bridgeShapes, {
-    depth: BRIDGE_T - 0.36,
+    depth: BRIDGE_T - chamfer * 2,
     bevelEnabled: true,
-    bevelThickness: 0.18,
-    bevelSize: 0.18,
+    bevelThickness: chamfer,
+    bevelSize: chamfer,
     bevelSegments: 1,
     curveSegments: 24,
   });
-  bridges.translate(0, 0, BRIDGE_BOTTOM + 0.18);
+  bridges.translate(0, 0, BRIDGE_BOTTOM + chamfer);
 
   // Balance wheel and roller.
   const balance = mergeGeometries([
@@ -224,17 +226,27 @@ function buildGeometry() {
   const fork = extrude(palletForkShapes(forkLength), 0.2, 0.03, 6);
 
   // Jewels and screws (instanced).
-  // Ruby: a transmissive dome over an opaque dark core; the glass refracts
-  // the core, so the stone has depth: dark centre, lighter rim, bright glint.
-  const jewel = new THREE.SphereGeometry(0.5, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  // Jewel setting: a polished countersink (a small cone) that catches a ring of
+  // light, a glassy ruby dome sunk into it, and a dark pivot hole at its heart.
+  const sink = new THREE.LatheGeometry(
+    [new THREE.Vector2(0.36, -0.07), new THREE.Vector2(0.42, 0.0), new THREE.Vector2(0.66, 0.025)],
+    40,
+  );
+  sink.rotateX(Math.PI / 2);
+  const jewel = new THREE.SphereGeometry(0.38, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2);
   jewel.rotateX(Math.PI / 2);
-  jewel.scale(1, 1, 0.5);
-  const jewelCore = new THREE.SphereGeometry(0.26, 16, 8);
-  jewelCore.scale(1, 1, 0.45);
+  jewel.scale(1, 1, 0.42);
+  jewel.translate(0, 0, -0.06);
+  const jewelCore = new THREE.CylinderGeometry(0.075, 0.075, 0.08, 16);
+  jewelCore.rotateX(Math.PI / 2);
+  jewelCore.translate(0, 0, -0.02);
+  const sinkAndCore = mergeGeometries([tint(plain(sink), STEEL), tint(plain(jewelCore), new THREE.Color('#0b0708'))])!;
+  sinkAndCore.computeVertexNormals();
+
   const screw = mergeGeometries(screwHalves().map((h) => plain(extrude(h, 0.3, 0.07, 16))))!;
   screw.computeVertexNormals();
 
-  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, jewelCore, screw };
+  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, sinkAndCore, screw };
 }
 
 const JEWELS: [number, number][] = [
@@ -314,26 +326,33 @@ function createMaterials() {
       roughness: 0.22,
       clearcoat: 0.4,
     }),
+    // Glassy ruby: nearly clear surface colour, the depth comes from a deep
+    // crimson absorption inside, so the centre reads dark and the rim bright.
     ruby: new THREE.MeshPhysicalMaterial({
       name: 'ruby',
-      color: '#ff5a66',
+      color: '#ffd0d4',
       metalness: 0,
-      roughness: 0.03,
+      roughness: 0,
       transmission: 1,
-      thickness: 0.5,
-      attenuationColor: new THREE.Color('#7a0716'),
-      attenuationDistance: 0.12,
+      thickness: 0.35,
+      attenuationColor: new THREE.Color('#8c0418'),
+      // World units: thickness is scaled by the model (0.04 per mm), so the
+      // stone is ~0.014 thick; absorb strongly over that for a deep crimson.
+      attenuationDistance: 0.0045,
       ior: 1.77,
       clearcoat: 1,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0,
       specularIntensity: 1,
-      envMapIntensity: 1.6,
+      envMapIntensity: 2.2,
     }),
-    rubyCore: new THREE.MeshStandardMaterial({
-      name: 'rubyCore',
-      color: '#2c0309',
-      roughness: 0.35,
-      metalness: 0,
+    // Polished countersink, with the dark pivot hole (vertex colours).
+    setting: new THREE.MeshPhysicalMaterial({
+      name: 'jewelSetting',
+      color: '#ffffff',
+      vertexColors: true,
+      metalness: 1,
+      roughness: 0.1,
+      clearcoat: 0.5,
     }),
     hairspring: new THREE.MeshPhysicalMaterial({
       name: 'hairspring',
@@ -367,15 +386,15 @@ export function Movement() {
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     JEWELS.forEach(([x, y], i) => {
-      jewels.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.06));
-      cores.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.02));
+      jewels.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP));
+      cores.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP));
     });
     for (const mesh of [jewels.current!, cores.current!]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
     SCREWS.forEach(([x, y, rot], i) => {
-      m.makeRotationZ(rot).setPosition(x, y, BRIDGE_TOP - 0.02);
+      m.makeRotationZ(rot).setPosition(x, y, BRIDGE_TOP - 0.06);
       screws.current!.setMatrixAt(i, m);
     });
     screws.current!.instanceMatrix.needsUpdate = true;
@@ -492,7 +511,7 @@ export function Movement() {
         />
       </group>
 
-      <instancedMesh name="jewelCores" ref={cores} args={[geo.jewelCore, materials.rubyCore, JEWELS.length]} />
+      <instancedMesh name="jewelSettings" ref={cores} args={[geo.sinkAndCore, materials.setting, JEWELS.length]} />
       <instancedMesh name="jewels" ref={jewels} args={[geo.jewel, materials.ruby, JEWELS.length]} />
       <instancedMesh name="screws" ref={screws} args={[geo.screw, materials.polished, SCREWS.length]} />
     </group>

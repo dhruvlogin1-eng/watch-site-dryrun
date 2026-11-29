@@ -24,6 +24,7 @@ export function useStory(storyRef: React.RefObject<HTMLElement | null>) {
     const reduced = prefersReducedMotion();
     const q = gsap.utils.selector(el);
 
+    const cleanups: (() => void)[] = [];
     const ctx = gsap.context(() => {
       // Intro.
       if (FROZEN_INTRO !== null) {
@@ -52,6 +53,17 @@ export function useStory(storyRef: React.RefObject<HTMLElement | null>) {
         intro.fromTo(q('[data-intro="cue"]'), { opacity: 0 }, { opacity: 1, duration: 1, ease: 'power3.out' }, 3.8);
       }
 
+      // The scroll hint leaves as soon as scrolling starts, and stays gone.
+      const cue = q('[data-intro="cue"]');
+      const hideCue = () => {
+        if (window.scrollY < 2) return;
+        window.removeEventListener('scroll', hideCue);
+        gsap.killTweensOf(cue);
+        gsap.to(cue, { opacity: 0, duration: 0.6, ease: 'power3.out', overwrite: true });
+      };
+      window.addEventListener('scroll', hideCue, { passive: true });
+      cleanups.push(() => window.removeEventListener('scroll', hideCue));
+
       // Scroll story.
       const tl = gsap.timeline({
         defaults: { ease: 'none' },
@@ -71,6 +83,9 @@ export function useStory(storyRef: React.RefObject<HTMLElement | null>) {
       }
     }, el);
 
-    return () => ctx.revert();
+    return () => {
+      cleanups.forEach((fn) => fn());
+      ctx.revert();
+    };
   }, [storyRef]);
 }

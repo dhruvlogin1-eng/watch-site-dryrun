@@ -11,6 +11,8 @@ import {
   DIAL_R,
   DIAL_Z,
   bezelGeometry,
+  braceletGeometries,
+  braceletMatrices,
   buckleGeometries,
   caseBackGeometry,
   caseMiddleGeometry,
@@ -58,6 +60,15 @@ export function Watch({ mobile, ...props }: WatchProps) {
     // The dial sees the studio turned so the sunburst fan sweeps across it as
     // the watch turns, while the direct softbox reflection (which would turn
     // the black dial silver) stays just outside the hero's turning range.
+    // The bracelet reads as polished and brushed steel the same way.
+    // Flat link faces mirror the light far more than the curved bezel, so
+    // they see it at reduced strength: grey brushed steel, never white.
+    for (const m of [materials.braceletBrushed, materials.braceletPolished]) {
+      m.envMap = env;
+      registerEnv(m, 0, Math.PI * 0.75);
+      m.envMapIntensity = m === materials.braceletBrushed ? 0.36 : 0.6;
+      m.needsUpdate = true;
+    }
     // The polished bezel sees the studio turned so a strip light runs across
     // its curved top: it reads as bright polished steel, not a dark ring.
     materials.bezelSteel.envMap = env;
@@ -103,6 +114,26 @@ export function Watch({ mobile, ...props }: WatchProps) {
   );
 
   const printTexture = useMemo(() => dialPrintTexture(DIAL_R), []);
+  // Opaque cut-out (alpha to coverage) rather than transparent, so it is
+  // included in the crystal's refraction buffer.
+  const printMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        name: 'dialPrint',
+        map: printTexture,
+        color: '#ebe5d8',
+        roughness: 0.7,
+        metalness: 0,
+        alphaTest: 0.02,
+        alphaToCoverage: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    [printTexture],
+  );
+  const bracelet = useMemo(() => ({ geo: braceletGeometries(), mats: braceletMatrices() }), []);
+  const outerLinks = useRef<THREE.InstancedMesh>(null);
+  const centreLinks = useRef<THREE.InstancedMesh>(null);
 
   const markers = useRef<THREE.InstancedMesh>(null);
   const stitches = useRef<THREE.InstancedMesh>(null);
@@ -115,22 +146,32 @@ export function Watch({ mobile, ...props }: WatchProps) {
       markers.current.instanceMatrix.needsUpdate = true;
       markers.current.computeBoundingSphere();
     }
+    for (const [mesh, list] of [
+      [outerLinks.current, bracelet.mats.outer],
+      [centreLinks.current, bracelet.mats.centre],
+    ] as const) {
+      if (!mesh) continue;
+      list.forEach((mat, i) => mesh.setMatrixAt(i, mat));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
     if (stitches.current) {
       stitchMats.forEach((mat, i) => stitches.current!.setMatrixAt(i, mat));
       stitches.current.instanceMatrix.needsUpdate = true;
       stitches.current.computeBoundingSphere();
     }
-  }, [markerMats, stitchMats]);
+  }, [markerMats, stitchMats, bracelet]);
 
   const rootRef = useRef<THREE.Group>(null);
   useLayoutEffect(() => {
     parts.watch = rootRef.current ?? undefined;
     parts.materials = materials;
+    parts.print = printMaterial;
     return () => {
       parts.watch = undefined;
       parts.materials = undefined;
     };
-  }, [materials]);
+  }, [materials, printMaterial]);
 
   return (
     <group ref={rootRef} {...props}>
@@ -154,20 +195,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
 
         <group name="dial">
           <mesh name="dialPlate" geometry={geo.dial} material={materials.dial} />
-          <mesh name="dialPrint" geometry={geo.print} renderOrder={1}>
-            {/* Opaque cut-out (alpha to coverage) rather than transparent, so
-                it is included in the crystal's refraction buffer. */}
-            <meshStandardMaterial
-              map={printTexture}
-              color="#ebe5d8"
-              roughness={0.7}
-              metalness={0}
-              alphaTest={0.02}
-              alphaToCoverage
-              polygonOffset
-              polygonOffsetFactor={-2}
-            />
-          </mesh>
+          <mesh name="dialPrint" geometry={geo.print} material={printMaterial} renderOrder={1} />
           <instancedMesh
             name="markers"
             ref={markers}
@@ -185,17 +213,32 @@ export function Watch({ mobile, ...props }: WatchProps) {
         </group>
 
         <group name="strap">
-          <mesh
-            name="leather"
-            geometry={geo.strap}
-            material={[materials.leather, materials.edgePaint]}
-          />
-          <mesh name="buckle" geometry={geo.buckle} material={materials.polishedSteel} />
-          <instancedMesh
-            name="stitching"
-            ref={stitches}
-            args={[geo.stitch, materials.stitch, stitchMats.length]}
-          />
+          {/* Leather strap and bracelet crossfade when the strap option changes. */}
+          <group name="leatherStrap">
+            <mesh
+              name="leather"
+              geometry={geo.strap}
+              material={[materials.leather, materials.edgePaint]}
+            />
+            <mesh name="buckle" geometry={geo.buckle} material={materials.buckleSteel} />
+            <instancedMesh
+              name="stitching"
+              ref={stitches}
+              args={[geo.stitch, materials.stitch, stitchMats.length]}
+            />
+          </group>
+          <group name="bracelet" visible={false}>
+            <instancedMesh
+              name="outerLinks"
+              ref={outerLinks}
+              args={[bracelet.geo.outer, materials.braceletBrushed, bracelet.mats.outer.length]}
+            />
+            <instancedMesh
+              name="centreLinks"
+              ref={centreLinks}
+              args={[bracelet.geo.centre, materials.braceletPolished, bracelet.mats.centre.length]}
+            />
+          </group>
         </group>
       </group>
     </group>

@@ -5,7 +5,7 @@
  */
 
 /** Section heights in vh. The text in each sits in a sticky 100vh frame. */
-export const SECTION_VH = [160, 260, 400, 340, 320] as const;
+export const SECTION_VH = [160, 260, 400, 340, 320, 260] as const;
 export const DURATION = SECTION_VH.reduce((a, b) => a + b, 0) - 100;
 
 /** Resolves once the 3D scene has rendered its first frame with all assets. */
@@ -19,7 +19,7 @@ export const signalSceneReady = () => markReady();
 export const story = {
   /** Intro (section 1) on load: 0 dark, 1 fully revealed. */
   intro: 0,
-  /** Scroll story progress, 0..1 across sections 1-5. */
+  /** Scroll story progress, 0..1 across sections 1-6. */
   p: 0,
 };
 
@@ -39,13 +39,15 @@ export type Pose = {
   focus: number;
 };
 
-export const POSES: Record<'hero' | 'profile' | 'exploded' | 'movement' | 'materials', Pose> = {
+export const POSES: Record<'hero' | 'profile' | 'exploded' | 'movement' | 'materials' | 'configure', Pose> = {
   hero: { az: 0, el: 4, dist: 1, sx: 0.5, sy: 0.5, yaw: -0.22, pitch: 0, focus: 0 },
   profile: { az: 18, el: 9, dist: 1.02, sx: 0.6, sy: 0.5, yaw: -1.32, pitch: 0.03, focus: 0 },
   exploded: { az: 12, el: 20, dist: 1.4, sx: 0.62, sy: 0.47, yaw: -0.85, pitch: -0.18, focus: 0 },
   movement: { az: -6, el: 30, dist: 0.36, sx: 0.63, sy: 0.5, yaw: -0.5, pitch: -0.55, focus: 1 },
   // Turned toward the text, but within the range where the dial stays black.
   materials: { az: 0, el: 6, dist: 0.94, sx: 0.38, sy: 0.5, yaw: -0.4, pitch: 0, focus: 0 },
+  // Three-quarter, to the right of the options.
+  configure: { az: 14, el: 12, dist: 0.95, sx: 0.66, sy: 0.5, yaw: -0.5, pitch: -0.05, focus: 0 },
 };
 
 /** Camera moves: [from, to, start, end] in scroll units. */
@@ -54,7 +56,11 @@ export const MOVES: [keyof typeof POSES, keyof typeof POSES, number, number][] =
   ['profile', 'exploded', 320, 470],
   ['exploded', 'movement', 720, 880],
   ['movement', 'materials', 985, 1150],
+  ['materials', 'configure', 1380, 1530],
 ];
+
+/** From here on the case follows the configurator rather than the story. */
+export const CONFIGURE = { start: 1380, length: 150 };
 
 /** Part order for the exploded view, and how far each lifts (mm, along the axis). */
 export const EXPLODE_PARTS = ['crystal', 'bezel', 'hands', 'dial', 'movement', 'caseBack'] as const;
@@ -73,7 +79,8 @@ export const TEXT_CUES: [string, number, number | null][] = [
   ['[data-cue="s3"]', 612, 692],
   ['[data-cue="s4"]', 885, 958],
   ['[data-cue="s5a"]', 1155, 1212],
-  ['[data-cue="s5b"]', 1295, null],
+  ['[data-cue="s5b"]', 1295, 1360],
+  ['[data-cue="s6"]', 1535, null],
 ];
 /** Hero wordmark scrolls away first. */
 export const HERO_OUT = { start: 20, length: 45 };

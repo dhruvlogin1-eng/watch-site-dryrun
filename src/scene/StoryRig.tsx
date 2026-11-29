@@ -2,11 +2,13 @@ import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
+import { blend } from '../config/configurator';
 import { STILL } from '../lib/debug';
 import { prefersReducedMotion } from '../lib/media';
 import {
   CLOSEUP_EXTRA_MM,
   CLOSEUP_LIFT,
+  CONFIGURE,
   DURATION,
   EXPLODE,
   EXPLODE_MM,
@@ -34,6 +36,7 @@ const POSE_KEYS = Object.keys(POSES.hero) as (keyof Pose)[];
 const METALS = {
   brushedSteel: ['#c3c4c8', '#e2c58c'],
   polishedSteel: ['#cfd0d4', '#efd39b'],
+  buckleSteel: ['#cfd0d4', '#efd39b'],
   bezelSteel: ['#cfd0d4', '#efd39b'],
   handSteel: ['#eceef1', '#f6e2b4'],
   handShade: ['#55575c', '#86704a'],
@@ -65,7 +68,14 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       worldUp: new THREE.Vector3(0, 1, 0),
       colA: new THREE.Color(),
       colB: new THREE.Color(),
+      leatherBrown: new THREE.Color('#3f2617'),
+      leatherBlack: new THREE.Color('#151313'),
+      edgeBrown: new THREE.Color('#1d110a'),
+      edgeBlack: new THREE.Color('#0a0909'),
+      stitchBrown: new THREE.Color('#8f7759'),
+      stitchBlack: new THREE.Color('#6b6661'),
       groups: null as Record<string, THREE.Object3D | undefined> | null,
+      straps: null as { leather?: THREE.Object3D; bracelet?: THREE.Object3D } | null,
     }),
     [],
   );
@@ -112,23 +122,65 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     if (mobile) {
       // Narrow screens: centred subject above a text band at the bottom. The
       // exploded stack needs more room, and the close-up stays above the text.
+      const conf = ease((s - CONFIGURE.start) / CONFIGURE.length);
       pose.sx = 0.5;
-      pose.sy = 0.36;
+      // The options need a taller band at the bottom.
+      pose.sy = 0.36 - 0.1 * conf;
       // Near profile the strap loop is far wider than the watch's face.
       const profile = THREE.MathUtils.smoothstep(Math.abs(pose.yaw), 1.0, 1.3);
       pose.dist *= (1.08 + 0.4 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
       pose.dist = THREE.MathUtils.lerp(pose.dist, Math.max(pose.dist, 0.82), pose.focus);
+      pose.dist *= 1 + 0.32 * conf;
     }
     const movement = tmp.groups?.movement;
     if (movement) movement.visible = anyExplode > 0.001 || pose.focus > 0.001;
 
-    // --- Steel to yellow gold.
-    const metal = ease((s - METAL.start) / METAL.length);
+    // --- Case metal: the story's steel-to-gold in section 5, then the
+    // configurator's choice from section 6 on.
+    const configured = ease((s - CONFIGURE.start) / CONFIGURE.length);
+    const metal = THREE.MathUtils.lerp(ease((s - METAL.start) / METAL.length), blend.gold, configured);
     if (parts.materials) {
       for (const [name, [steel, gold]] of Object.entries(METALS)) {
         const m = parts.materials[name as keyof typeof METALS];
         m.color.copy(tmp.colA.set(steel)).lerp(tmp.colB.set(gold), metal);
       }
+    }
+
+    // --- Configuration: dial, strap, bracelet (blended by 0.6 s tweens).
+    if (parts.materials) {
+      const m = parts.materials;
+      m.dial.color.setRGB(blend.dial[0], blend.dial[1], blend.dial[2], THREE.SRGBColorSpace);
+      m.dial.metalness = blend.dialMetal;
+      m.dial.roughness = blend.dialRough;
+      m.dial.envMapIntensity = blend.dialEnv;
+      parts.print?.color.setRGB(blend.print[0], blend.print[1], blend.print[2], THREE.SRGBColorSpace);
+      m.leather.color.copy(tmp.leatherBrown).lerp(tmp.leatherBlack, blend.blackLeather);
+      m.edgePaint.color.copy(tmp.edgeBrown).lerp(tmp.edgeBlack, blend.blackLeather);
+      m.stitch.color.copy(tmp.stitchBrown).lerp(tmp.stitchBlack, blend.blackLeather);
+      const leatherK = 1 - blend.bracelet;
+      for (const [mat, k] of [
+        [m.leather, leatherK],
+        [m.edgePaint, leatherK],
+        [m.stitch, leatherK],
+        [m.buckleSteel, leatherK],
+        [m.braceletBrushed, blend.bracelet],
+        [m.braceletPolished, blend.bracelet],
+      ] as const) {
+        const fading = k < 0.999;
+        if (mat.transparent !== fading) {
+          mat.transparent = fading;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = k;
+      }
+      if (!tmp.straps && parts.watch) {
+        tmp.straps = {
+          leather: parts.watch.getObjectByName('leatherStrap'),
+          bracelet: parts.watch.getObjectByName('bracelet'),
+        };
+      }
+      if (tmp.straps?.leather) tmp.straps.leather.visible = leatherK > 0.001;
+      if (tmp.straps?.bracelet) tmp.straps.bracelet.visible = blend.bracelet > 0.001;
     }
 
     // --- Intro: darkness, then a soft light sweeps across.

@@ -10,6 +10,7 @@ import type { WatchMaterials } from './watch/materials';
 export const parts: {
   watch?: THREE.Object3D;
   materials?: WatchMaterials;
+  print?: THREE.MeshStandardMaterial;
   keyLight?: THREE.DirectionalLight;
   floor?: { setOpacity: (k: number) => void };
 } = {};

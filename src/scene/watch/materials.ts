@@ -24,6 +24,10 @@ export function createWatchMaterials() {
   const bezelSteel = polishedSteel.clone();
   bezelSteel.name = 'bezelSteel';
 
+  // The buckle follows the case metal; the bracelet is always steel.
+  const buckleSteel = polishedSteel.clone();
+  buckleSteel.name = 'buckleSteel';
+
   const brushedSteel = new THREE.MeshPhysicalMaterial({
     name: 'brushedSteel',
     color: '#c3c4c8',
@@ -32,6 +36,25 @@ export function createWatchMaterials() {
     anisotropy: 0.75,
     clearcoat: 0.25,
     clearcoatRoughness: 0.2,
+  });
+
+  const braceletBrushed = new THREE.MeshPhysicalMaterial({
+    name: 'braceletBrushed',
+    color: '#c3c4c8',
+    metalness: 1,
+    roughness: 0.3,
+    anisotropy: 0.7,
+    anisotropyRotation: Math.PI / 2, // brushed along the bracelet
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.2,
+  });
+  const braceletPolished = new THREE.MeshPhysicalMaterial({
+    name: 'braceletPolished',
+    color: '#d2d3d7',
+    metalness: 1,
+    roughness: 0.14,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.04,
   });
 
   const handSteel = new THREE.MeshPhysicalMaterial({
@@ -120,6 +143,9 @@ export function createWatchMaterials() {
   return {
     polishedSteel,
     bezelSteel,
+    buckleSteel,
+    braceletBrushed,
+    braceletPolished,
     brushedSteel,
     handSteel,
     handShade,

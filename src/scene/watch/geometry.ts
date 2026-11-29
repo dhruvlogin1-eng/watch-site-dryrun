@@ -693,6 +693,85 @@ export function buckleGeometries() {
   return { frame, frameMatrix, tongue, tongueMatrix };
 }
 
+/* ------------------------------------------------------------ bracelet -- */
+
+/*
+ * Steel bracelet: three-piece rows of real links. Brushed outer links and
+ * polished centre links (staggered by half a link, like a real bracelet),
+ * laid along the same wrist loop as the strap, tapering 20 to 16 mm, closed
+ * by a folding clasp at the back. Two InstancedMeshes.
+ */
+
+function roundedRect(w: number, h: number, r: number) {
+  const sh = new THREE.Shape();
+  sh.moveTo(-w + r, -h);
+  sh.lineTo(w - r, -h);
+  sh.quadraticCurveTo(w, -h, w, -h + r);
+  sh.lineTo(w, h - r);
+  sh.quadraticCurveTo(w, h, w - r, h);
+  sh.lineTo(-w + r, h);
+  sh.quadraticCurveTo(-w, h, -w, h - r);
+  sh.lineTo(-w, -h + r);
+  sh.quadraticCurveTo(-w, -h, -w + r, -h);
+  return sh;
+}
+
+const LINK = { pitch: 4.4, length: 4.15, outerW: 6.0, centreW: 7.4 };
+
+function linkGeometry(width: number, thickness: number, bevel: number) {
+  const g = new THREE.ExtrudeGeometry(roundedRect(width / 2, LINK.length / 2, 0.9), {
+    depth: thickness - bevel * 2,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 3,
+    curveSegments: 6,
+  });
+  g.translate(0, 0, -thickness / 2 + bevel);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function braceletGeometries() {
+  return { outer: linkGeometry(LINK.outerW, 2.3, 0.3), centre: linkGeometry(LINK.centreW, 2.6, 0.45) };
+}
+
+/** Instance matrices for both bracelet halves and the clasp. */
+export function braceletMatrices() {
+  const path = strapPath(STRAP.bendR, 0); // each half ends at the back centre
+  const X = new THREE.Vector3(1, 0, 0);
+  const outer: THREE.Matrix4[] = [];
+  const centre: THREE.Matrix4[] = [];
+  const claspHalf = 9;
+  const end = path.length - claspHalf - LINK.pitch / 2;
+  const place = (s: number, x: number, scaleX: number, lift = 0) => {
+    const { p, t, n } = path.at(s);
+    return new THREE.Matrix4()
+      .makeBasis(X, t, n)
+      .multiply(new THREE.Matrix4().makeScale(scaleX, 1, 1))
+      .setPosition(p.clone().addScaledVector(X, x).addScaledVector(n, lift));
+  };
+  for (const half of [0, 1]) {
+    const add = (list: THREE.Matrix4[], m: THREE.Matrix4) => list.push(half ? m.premultiply(HALF_TURN) : m);
+    for (let s = 1.4; s < end; s += LINK.pitch) {
+      const hw = strapHalfWidth(s, path, false);
+      const wo = 0.3 * 2 * hw;
+      for (const side of [-1, 1]) add(outer, place(s, side * (hw - wo / 2), wo / LINK.outerW));
+    }
+    for (let s = 1.4 + LINK.pitch / 2; s < end; s += LINK.pitch) {
+      const hw = strapHalfWidth(s, path, false);
+      const wc = 2 * hw - 2 * 0.3 * 2 * hw - 0.3;
+      add(centre, place(s, 0, wc / LINK.centreW, 0.15));
+    }
+  }
+  // Folding clasp: one long polished plate across the full width at the back.
+  const hwEnd = strapHalfWidth(path.length, path, false);
+  const clasp = place(path.length, 0, (2 * hwEnd) / LINK.centreW, 0.45);
+  clasp.multiply(new THREE.Matrix4().makeScale(1, (claspHalf * 2) / LINK.length, 1));
+  centre.push(clasp);
+  return { outer, centre };
+}
+
 /** Furthest extent of the strap from the dial centre along Y, in mm. */
 export const WATCH_HALF_HEIGHT_MM = (() => {
   let max = 0;
