@@ -14,6 +14,7 @@ import {
   braceletGeometries,
   braceletMatrices,
   buckleGeometries,
+  caseBackDiscGeometry,
   caseBackGeometry,
   caseMiddleGeometry,
   crownGeometry,
@@ -103,6 +104,8 @@ export function Watch({ lite, ...props }: WatchProps) {
       print: new THREE.PlaneGeometry(DIAL_R * 2, DIAL_R * 2).translate(0, 0, DIAL_Z + 0.02),
       marker: markerGeometry(1.0, 2.9),
       caseBack: caseBackGeometry(),
+      caseBackCover: caseBackDiscGeometry(-5.7),
+      caseBackGlass: caseBackDiscGeometry(-5.58),
       strap: strapGeometry(keeperGeometryAndMatrix()),
       stitch: stitchGeometry(),
       buckle: (() => {
@@ -224,6 +227,20 @@ export function Watch({ lite, ...props }: WatchProps) {
 
         <group name="caseBack">
           <mesh name="caseBackShell" geometry={geo.caseBack} material={materials.polishedSteel} />
+          <mesh name="caseBackCover" geometry={geo.caseBackCover} material={materials.coverSteel} />
+          <mesh name="caseBackGlass" geometry={geo.caseBackGlass} visible={false} renderOrder={2}>
+            {/* Sapphire window: reflections only, added over the movement. */}
+            <meshPhysicalMaterial
+              color="#000000"
+              metalness={0}
+              roughness={0.04}
+              ior={1.77}
+              envMapIntensity={0.9}
+              transparent
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
         </group>
 
         <group name="strap">

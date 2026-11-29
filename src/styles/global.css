@@ -1004,3 +1004,60 @@ html.is-demo {
 html.is-demo body {
   touch-action: none;
 }
+
+/* ---- Depth pass: type ------------------------------------------------------ */
+
+/* Headlines rise line by line from behind a mask (SplitText). */
+.headline .line {
+  display: block;
+}
+
+.copy--top {
+  top: 16vh;
+  transform: none;
+}
+
+/* Big numbers that count up as they enter. */
+.stat {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  margin: 2.2rem 0 0;
+  padding-top: 1.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.stat__num {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(3.4rem, 5.6vw, 6.2rem);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--accent);
+}
+
+.stat__label {
+  max-width: 9rem;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+@media (max-width: 768px) {
+  .copy--top {
+    top: auto;
+  }
+
+  .stat {
+    margin-top: 1rem;
+    padding-top: 0.8rem;
+  }
+
+  .stat__num {
+    font-size: 2.8rem;
+  }
+}
+
+/* No orphans: the browser balances the lines before they are split. */
+.headline {
+  text-wrap: balance;
+}

@@ -15,5 +15,7 @@ export const parts: {
   sweepLight?: THREE.PointLight;
   crystalFull?: THREE.Mesh;
   crystalCheap?: THREE.Mesh;
+  /** Extra minutes on the hands while the time is being set. */
+  handOffsetMinutes?: number;
   floor?: { setOpacity: (k: number) => void };
 } = {};

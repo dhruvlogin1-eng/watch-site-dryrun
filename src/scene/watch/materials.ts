@@ -24,6 +24,10 @@ export function createWatchMaterials() {
   const bezelSteel = polishedSteel.clone();
   bezelSteel.name = 'bezelSteel';
 
+  // The case back's centre cover dissolves into sapphire in the story.
+  const coverSteel = polishedSteel.clone();
+  coverSteel.name = 'coverSteel';
+
   // The buckle follows the case metal; the bracelet is always steel.
   const buckleSteel = polishedSteel.clone();
   buckleSteel.name = 'buckleSteel';
@@ -144,6 +148,7 @@ export function createWatchMaterials() {
     polishedSteel,
     bezelSteel,
     buckleSteel,
+    coverSteel,
     braceletBrushed,
     braceletPolished,
     brushedSteel,

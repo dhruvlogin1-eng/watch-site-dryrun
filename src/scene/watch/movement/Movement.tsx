@@ -246,7 +246,32 @@ function buildGeometry() {
   const screw = mergeGeometries(screwHalves().map((h) => plain(extrude(h, 0.3, 0.07, 16))))!;
   screw.computeVertexNormals();
 
-  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, sinkAndCore, screw };
+  // Rotor (self-winding weight): a skeletonised half disc with Geneva
+  // stripes, a heavy gilt rim and a hub. Mass towards local +Y.
+  const plateShape = new THREE.Shape();
+  plateShape.absarc(0, 0, 12.7, 0, Math.PI, false);
+  plateShape.absarc(0, 0, 3.0, Math.PI, 0, true);
+  for (const [a0, a1] of [
+    [0.32, 1.38],
+    [1.76, 2.82],
+  ]) {
+    const w = new THREE.Path();
+    w.absarc(0, 0, 11.2, a0, a1, false);
+    w.absarc(0, 0, 5.2, a1, a0, true);
+    w.closePath();
+    plateShape.holes.push(w);
+  }
+  const rotorPlate = extrude(plateShape, 0.2, 0.04, 48);
+  const rimShape = new THREE.Shape();
+  rimShape.absarc(0, 0, 14.5, 0, Math.PI, false);
+  rimShape.absarc(0, 0, 12.6, Math.PI, 0, true);
+  const rotorRim = mergeGeometries([
+    plain(extrude(rimShape, 0.3, 0.06, 64)),
+    plain(extrude(discShape(0, 0, 2.7), 0.28, 0.05, 32)),
+  ])!;
+  rotorRim.computeVertexNormals();
+
+  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, sinkAndCore, screw, rotorPlate, rotorRim };
 }
 
 const JEWELS: [number, number][] = [
@@ -431,6 +456,11 @@ export function Movement({ lite = false }: { lite?: boolean }) {
     fork: useRef<THREE.Mesh>(null),
   };
   const group = useRef<THREE.Group>(null);
+  const rotor = useRef<THREE.Group>(null);
+  const rotorState = useMemo(
+    () => ({ angle: 0, velocity: 0, q: new THREE.Quaternion(), g: new THREE.Vector3() }),
+    [],
+  );
 
   const updateSpring = (theta: number) => {
     const pos = spring.attributes.position as THREE.BufferAttribute;
@@ -450,8 +480,27 @@ export function Movement({ lite = false }: { lite?: boolean }) {
     spring.computeBoundingSphere();
   };
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!group.current?.visible) return;
+
+    // Rotor: a pendulum under real gravity. Gravity is taken in the rotor's
+    // own frame, so turning the watch over sets it swinging, and it settles.
+    const r = rotor.current;
+    if (r?.visible && r.parent) {
+      const st = rotorState;
+      r.parent.getWorldQuaternion(st.q).invert();
+      st.g.set(0, -1, 0).applyQuaternion(st.q);
+      const inPlane = Math.hypot(st.g.x, st.g.y);
+      const down = Math.atan2(st.g.y, st.g.x);
+      const steps = Math.min(12, Math.ceil(Math.min(delta, 0.2) / 0.016));
+      const dt = Math.min(delta, 0.2) / Math.max(steps, 1);
+      for (let i = 0; i < steps; i++) {
+        const torque = 30 * inPlane * Math.sin(down - (st.angle + Math.PI / 2));
+        st.velocity += (torque - 1.4 * st.velocity) * dt;
+        st.angle += st.velocity * dt;
+      }
+      r.rotation.z = st.angle;
+    }
     const t = clock.getElapsedTime();
     const beatsF = t * BALANCE_HZ * 2;
     const beats = Math.floor(beatsF);
@@ -524,6 +573,12 @@ export function Movement({ lite = false }: { lite?: boolean }) {
       <instancedMesh name="jewelSettings" ref={cores} args={[geo.sinkAndCore, materials.setting, JEWELS.length]} />
       <instancedMesh name="jewels" ref={jewels} args={[geo.jewel, materials.ruby, JEWELS.length]} />
       <instancedMesh name="screws" ref={screws} args={[geo.screw, materials.polished, SCREWS.length]} />
+
+      {/* Shown only when the watch is turned over (the story rig toggles it). */}
+      <group name="rotor" ref={rotor} position-z={BRIDGE_TOP + 0.28} visible={false}>
+        <mesh name="rotorPlate" geometry={geo.rotorPlate} material={materials.bridgeTop} />
+        <mesh name="rotorRim" geometry={geo.rotorRim} material={materials.gilt} />
+      </group>
     </group>
   );
 }

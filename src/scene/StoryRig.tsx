@@ -9,16 +9,19 @@ import {
   CLOSEUP_EXTRA_MM,
   CLOSEUP_LIFT,
   CONFIGURE,
+  CROWN,
   DIAL_SWEEP,
   EXPLODE,
   EXPLODE_MM,
   EXPLODE_PARTS,
+  FLIP,
   fromScroll,
   METAL,
   MOODS,
   MOVES,
   POSES,
   REASSEMBLE,
+  SAPPHIRE,
   SCROLL_DURATION,
   signalSceneReady,
   story,
@@ -29,6 +32,7 @@ import { kelvin } from './atmosphere/kelvin';
 import { applyEnvSweep } from './envRegistry';
 import { look } from './look';
 import { parts } from './parts';
+import { WATCH_SCALE } from './watch/Watch';
 
 /** Size of the whole watch (with strap) in world units, for framing. */
 export const WATCH_FRAME = { width: 2.0, height: 3.42 };
@@ -37,6 +41,7 @@ const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 const power3Out = (x: number) => 1 - (1 - x) ** 3;
 
 const POSE_KEYS = Object.keys(POSES.hero) as (keyof Pose)[];
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
 const MOOD_KEYS = Object.keys(MOODS.hero) as (keyof Mood)[];
 const DIAL_REST_Y = Math.PI * 2.05;
 
@@ -44,6 +49,7 @@ const DIAL_REST_Y = Math.PI * 2.05;
 const METALS = {
   brushedSteel: ['#c3c4c8', '#e2c58c'],
   polishedSteel: ['#cfd0d4', '#efd39b'],
+  coverSteel: ['#cfd0d4', '#efd39b'],
   buckleSteel: ['#cfd0d4', '#efd39b'],
   bezelSteel: ['#cfd0d4', '#efd39b'],
   handSteel: ['#eceef1', '#f6e2b4'],
@@ -87,6 +93,8 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       stitchBlack: new THREE.Color('#6b6661'),
       groups: null as Record<string, THREE.Object3D | undefined> | null,
       straps: null as { leather?: THREE.Object3D; bracelet?: THREE.Object3D } | null,
+      crown: null as THREE.Object3D | null,
+      back: null as { cover?: THREE.Object3D; glass?: THREE.Object3D; rotor?: THREE.Object3D } | null,
     }),
     [],
   );
@@ -140,8 +148,9 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     if (mobile) {
       // Narrow screens: centred subject above a text band at the bottom. The
       // exploded stack needs more room, and the close-up stays above the text.
+      // A pose that sends the watch off screen (the drawing room) still does.
       const conf = ease((s - CONFIGURE.start) / CONFIGURE.length);
-      pose.sx = 0.5;
+      pose.sx = 0.5 + 1.0 * clamp01((pose.sx - 1) / 0.45);
       // The options need a taller band at the bottom; the configured watch
       // is framed tighter above it (the strap may run off the top edge).
       pose.sy = 0.36 - 0.07 * conf;
@@ -150,9 +159,53 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       pose.dist *= (1.08 + 0.58 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
       pose.dist = THREE.MathUtils.lerp(pose.dist, Math.max(pose.dist, 0.82), pose.focus);
       pose.dist *= 1 - 0.2 * conf;
+      // Close (not macro) shots, like the crown, pull back so the watch
+      // stays above the text band; true macros (dist < 0.25) stay close.
+      pose.dist = Math.max(pose.dist, 0.78 * THREE.MathUtils.smoothstep(pose.dist, 0.25, 0.45));
     }
     const movement = tmp.groups?.movement;
-    if (movement) movement.visible = anyExplode > 0.001 || pose.focus > 0.001;
+    // Turned over, the movement is mounted the other way up, so its finished
+    // side and the rotor face the sapphire case back (switched while hidden).
+    const flipped = s >= FLIP.start && s < FLIP.end;
+    const backFacing = Math.cos(pose.yaw) < 0.45;
+    if (movement) {
+      movement.visible = anyExplode > 0.001 || pose.focus > 0.001 || (flipped && backFacing);
+      movement.rotation.y = flipped ? Math.PI : 0;
+      // Mirrored about z = -1.9 mm: plate under the dial, rotor at the back.
+      if (flipped) movement.position.z -= 3.8;
+    }
+    if (!tmp.back && parts.watch) {
+      tmp.back = {
+        cover: parts.watch.getObjectByName('caseBackCover'),
+        glass: parts.watch.getObjectByName('caseBackGlass'),
+        rotor: parts.watch.getObjectByName('rotor'),
+      };
+    }
+    if (tmp.back?.rotor) tmp.back.rotor.visible = flipped;
+    // The steel cover dissolves into sapphire.
+    const sapphire = ease((s - SAPPHIRE.start) / SAPPHIRE.length);
+    if (parts.materials && tmp.back?.cover) {
+      const cover = parts.materials.coverSteel;
+      const fading = sapphire > 0.001;
+      if (cover.transparent !== fading) {
+        cover.transparent = fading;
+        cover.needsUpdate = true;
+      }
+      cover.opacity = 1 - sapphire;
+      tmp.back.cover.visible = sapphire < 0.999;
+      if (tmp.back.glass) tmp.back.glass.visible = sapphire > 0.001;
+    }
+
+    // Setting the time: the crown pulls out, the hands spin through twelve
+    // hours and land back on the time, then the crown clicks home.
+    if (!tmp.crown && parts.watch) tmp.crown = parts.watch.getObjectByName('crown') ?? null;
+    const pull = ease((s - CROWN.out) / CROWN.outLength) * (1 - power3Out(clamp01((s - CROWN.in) / CROWN.inLength)));
+    const spin = reduced ? 0 : easeInOut(clamp01((s - CROWN.spin) / CROWN.spinLength));
+    parts.handOffsetMinutes = spin * 720;
+    if (tmp.crown) {
+      tmp.crown.position.x = CROWN.travel * pull;
+      tmp.crown.rotation.x = -spin * Math.PI * 2 * 6;
+    }
     // Desktop: refraction only while the crystal sits on the watch.
     if (parts.crystalFull && parts.crystalCheap) {
       const apart = anyExplode > 0.001 || pose.focus > 0.001;
@@ -257,7 +310,8 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     const dist = Math.max(fitH, fitW) * pose.dist;
 
     watch.updateMatrixWorld(true);
-    tmp.pivot.set(0, 0, 0);
+    // The subject: a point on the watch (macro shots), or the movement.
+    watch.localToWorld(tmp.pivot.set(pose.px, pose.py, pose.pz).multiplyScalar(WATCH_SCALE));
     if (movement && pose.focus > 0) {
       movement.localToWorld(tmp.mv.set(0, 0, -1.8));
       tmp.pivot.lerp(tmp.mv, pose.focus);
@@ -266,7 +320,8 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     // deeper the sharp zone, so wide shots stay crisp and macros fall off.
     tmp.subject.copy(tmp.pivot);
     look.dofTarget.copy(tmp.subject);
-    look.focusRange = Math.max(dist * 0.5, 0.35);
+    // Macros (close camera) get a shallow focus that falls off quickly.
+    look.focusRange = Math.max(dist * 0.5, 0.18);
 
     const az = THREE.MathUtils.degToRad(pose.az);
     const el = THREE.MathUtils.degToRad(pose.el);

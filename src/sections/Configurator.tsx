@@ -18,7 +18,7 @@ export function Configurator() {
   return (
     <div className="configurator" data-cue="s6">
       <p className="label">
-        <span className="num">05</span> Configure
+        <span className="num">09</span> Configure
       </p>
       <h2 id={`${id}-title`} className="display headline" tabIndex={-1} data-focus-target>
         Make it yours.

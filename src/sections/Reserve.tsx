@@ -103,7 +103,7 @@ export function Reserve() {
   return (
     <div className="reserve">
       <p className="label reserve__eyebrow">
-        <span className="num">06</span> Reserve
+        <span className="num">10</span> Reserve
       </p>
 
       {step === 'details' && (
@@ -114,7 +114,7 @@ export function Reserve() {
           <p className="reserve__summary">
             <span className="visually-hidden">Your configuration: </span>
             {summaryLine(config)}
-            <button type="button" className="text-link" onClick={() => scrollToSection('s6-configurator', 60)}>
+            <button type="button" className="text-link" onClick={() => scrollToSection('s6-configurator', 150)}>
               Change
             </button>
           </p>

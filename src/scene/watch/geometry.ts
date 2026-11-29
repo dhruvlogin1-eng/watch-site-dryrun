@@ -118,24 +118,37 @@ export function crystalRimGeometry() {
   return lathe([new THREE.Vector2(16.95 + n.x, 3.92 + n.y), new THREE.Vector2(16.35 + n.x, 4.12 + n.y)], 160);
 }
 
-/** Stepped, brushed case back. */
+/** Case back shell: the stepped steel ring around the window. */
 export function caseBackGeometry() {
   return lathe(
     roundedProfile([
-      [0, -5.7],
-      [11.5, -5.7, 0.2],
+      [11.6, -3.98],
+      [11.6, -5.62, 0.08],
       [12.0, -5.45, 0.15],
       [15.4, -5.45, 0.3],
       [16.7, -5.15, 0.5],
       [18.3, -4.55, 0.5],
       [18.9, -3.9, 0.2],
-      // Inner face: a seat for the case, a sealing groove, then a polished field.
       [17.6, -3.9, 0.1],
       [17.45, -4.2, 0.08],
       [16.3, -4.2, 0.08],
       [16.15, -3.98, 0.08],
-      [0, -3.98],
+      [11.6, -3.98],
     ]),
+  );
+}
+
+/** The centre of the case back: a steel cover, or the sapphire window. */
+export function caseBackDiscGeometry(outerZ: number) {
+  return lathe(
+    roundedProfile([
+      [0, outerZ],
+      [11.45, outerZ, 0.15],
+      [11.62, outerZ + 0.2, 0.1],
+      [11.62, -4.05],
+      [0, -4.05],
+    ]),
+    96,
   );
 }
 

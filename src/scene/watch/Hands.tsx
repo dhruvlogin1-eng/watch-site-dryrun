@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { FROZEN_TIME } from '../../lib/debug';
+import { parts } from '../parts';
 import { dauphineGeometry, hubGeometry, secondsHandGeometry } from './geometry';
 import type { WatchMaterials } from './materials';
 
@@ -79,7 +80,7 @@ export function Hands({ materials }: { materials: WatchMaterials }) {
   useFrame(() => {
     const now = new Date();
     const s = FROZEN_TIME ? FROZEN_TIME.s : now.getSeconds() + now.getMilliseconds() / 1000;
-    const m = (FROZEN_TIME ? FROZEN_TIME.m : now.getMinutes()) + s / 60;
+    const m = (FROZEN_TIME ? FROZEN_TIME.m : now.getMinutes()) + s / 60 + (parts.handOffsetMinutes ?? 0);
     const h = ((FROZEN_TIME ? FROZEN_TIME.h : now.getHours()) % 12) + m / 60;
     // Clockwise when viewed from the front (+Z).
     if (hour.current) hour.current.rotation.z = -(h / 12) * TAU;
