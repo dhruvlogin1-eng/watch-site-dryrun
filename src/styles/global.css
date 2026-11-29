@@ -77,7 +77,7 @@ body {
   position: absolute;
   left: var(--gutter);
   bottom: calc(var(--gutter) * 1.5);
-  font-size: clamp(4.5rem, 14vw, 13rem);
+  font-size: clamp(3.5rem, 8.5vw, 8.5rem);
 }
 
 @media (max-width: 768px) {

@@ -1,0 +1,17 @@
+import { Environment } from '@react-three/drei';
+
+import { HDRI_STUDIO } from '../lib/assets';
+
+/** Self-hosted studio HDRI for reflections, plus one soft warm key light. */
+export function Lighting() {
+  return (
+    <>
+      <Environment
+        files={HDRI_STUDIO}
+        environmentIntensity={0.95}
+        environmentRotation={[0, Math.PI * 0.15, 0]}
+      />
+      <directionalLight position={[-3.5, 4, 5]} intensity={1.6} color="#fff3e3" />
+    </>
+  );
+}
