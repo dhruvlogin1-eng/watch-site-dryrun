@@ -1,13 +1,16 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 
+import { StudioFloor } from './atmosphere/StudioFloor';
 import { ContactShadow } from './ContactShadow';
+import { LAYER_NO_REFLECT } from './look';
 import { parts } from './parts';
 import { floorPoolTexture } from './watch/textures';
 
 /**
- * An implied floor: a small, faint pool of key light (falloff only) and a
- * tight, soft contact shadow where the strap meets it.
+ * The studio floor. Desktop: a dark glossy floor that softly reflects the
+ * watch and fades into the dark with distance (fog). Phones: an implied
+ * floor only. Both get a faint pool of key light and a tight contact shadow.
  */
 export function Floor({ y, lite }: { y: number; lite: boolean }) {
   const pool = useMemo(() => floorPoolTexture(), []);
@@ -32,7 +35,13 @@ export function Floor({ y, lite }: { y: number; lite: boolean }) {
   }, []);
   return (
     <group position={[0, y, -0.55]}>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.002} renderOrder={-1}>
+      {!lite && <StudioFloor background="#0B0B0C" />}
+      <mesh
+        rotation-x={-Math.PI / 2}
+        position-y={-0.002}
+        renderOrder={-1}
+        onUpdate={(m) => m.layers.set(LAYER_NO_REFLECT)}
+      >
         <planeGeometry args={[2.0, 1.5]} />
         <meshBasicMaterial
           ref={poolMat}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { LAYER_FLOOR_CONTACT, LAYER_NO_REFLECT } from './look';
 import { HorizontalBlurShader } from 'three/examples/jsm/shaders/HorizontalBlurShader.js';
 import { VerticalBlurShader } from 'three/examples/jsm/shaders/VerticalBlurShader.js';
 
@@ -34,6 +35,8 @@ export function ContactShadow({ width, depth, far, blur, opacity, resolution }: 
     // Looks straight up from the floor.
     const camera = new THREE.OrthographicCamera(-width / 2, width / 2, depth / 2, -depth / 2, 0, far);
     camera.rotation.x = Math.PI / 2;
+    // Only the parts that can touch the floor (the strap or bracelet) cast it.
+    camera.layers.set(LAYER_FLOOR_CONTACT);
 
     // Darkness = closeness to the floor, falling off steeply with height.
     const depthMaterial = new THREE.MeshDepthMaterial();
@@ -98,7 +101,13 @@ export function ContactShadow({ width, depth, far, blur, opacity, resolution }: 
   return (
     <group>
       <primitive object={parts.camera} />
-      <mesh ref={plane} rotation-x={-Math.PI / 2} scale={[1, -1, 1]} renderOrder={0}>
+      <mesh
+        ref={plane}
+        rotation-x={-Math.PI / 2}
+        scale={[1, -1, 1]}
+        renderOrder={0}
+        onUpdate={(m) => m.layers.set(LAYER_NO_REFLECT)}
+      >
         <planeGeometry args={[width, depth]} />
         <meshBasicMaterial
           map={parts.target.texture}

@@ -326,24 +326,22 @@ function createMaterials() {
       roughness: 0.22,
       clearcoat: 0.4,
     }),
-    // Glassy ruby: nearly clear surface colour, the depth comes from a deep
-    // crimson absorption inside, so the centre reads dark and the rim bright.
+    // Ruby without a refraction pass (that would re-render the whole scene):
+    // a deep crimson stone under a clear, glossy coat. With the dark pivot
+    // hole and the polished countersink around it, it still reads as depth.
     ruby: new THREE.MeshPhysicalMaterial({
       name: 'ruby',
-      color: '#ffd0d4',
+      color: '#8a0a1c',
       metalness: 0,
-      roughness: 0,
-      transmission: 1,
-      thickness: 0.35,
-      attenuationColor: new THREE.Color('#8c0418'),
-      // World units: thickness is scaled by the model (0.04 per mm), so the
-      // stone is ~0.014 thick; absorb strongly over that for a deep crimson.
-      attenuationDistance: 0.0045,
-      ior: 1.77,
+      roughness: 0.12,
       clearcoat: 1,
       clearcoatRoughness: 0,
+      ior: 1.77,
       specularIntensity: 1,
-      envMapIntensity: 2.2,
+      sheen: 0.6,
+      sheenColor: new THREE.Color('#ff4a5c'),
+      sheenRoughness: 0.35,
+      envMapIntensity: 2,
     }),
     // Polished countersink, with the dark pivot hole (vertex colours).
     setting: new THREE.MeshPhysicalMaterial({
@@ -371,22 +369,7 @@ function createMaterials() {
  */
 export function Movement({ lite = false }: { lite?: boolean }) {
   const geo = useMemo(() => buildGeometry(), []);
-  const materials = useMemo(() => {
-    const m = createMaterials();
-    if (lite) {
-      // No transmission on phones: a deep glossy stone instead.
-      m.ruby = new THREE.MeshPhysicalMaterial({
-        name: 'rubyLite',
-        color: '#5a0612',
-        metalness: 0,
-        roughness: 0.08,
-        clearcoat: 1,
-        clearcoatRoughness: 0.02,
-        envMapIntensity: 1.6,
-      }) as typeof m.ruby;
-    }
-    return m;
-  }, [lite]);
+  const materials = useMemo(() => createMaterials(), []);
 
   const env = useEnvironment({ files: HDRI_STUDIO });
   useLayoutEffect(() => {

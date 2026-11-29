@@ -66,10 +66,11 @@ No gradients (except light falloff), no glow, no neon, no glassmorphism, no purp
 - Contact shadow under the watch.
 
 ### Budgets
-- Under 100 draw calls.
+- Under 100 draw calls on phones; desktop may use up to 150 with post-processing (approved by the owner for the depth pass).
 - `InstancedMesh` for repeated parts.
 - DPR capped at 1.5 on mobile.
-- No post-processing on mobile.
+- No post-processing on mobile. Desktop post-processing stays subtle: depth of field, bloom on specular glints only (never glow), vignette.
+- Phones: no floor reflector, fewer particles.
 
 ## Sections (in order)
 

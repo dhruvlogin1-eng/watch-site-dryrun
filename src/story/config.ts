@@ -94,9 +94,28 @@ export const POSES: Record<'hero' | 'profile' | 'exploded' | 'movement' | 'mater
   configure: { az: 14, el: 12, dist: 0.95, sx: 0.66, sy: 0.5, yaw: -0.5, pitch: -0.05, focus: 0 },
 };
 
+/*
+ * Each pose has a lighting mood, blended along the same camera moves, so each
+ * chapter feels like its own room and nothing ever cuts.
+ * kelvin: key light and beam colour temperature (warm 2700 to neutral 5600).
+ */
+export type Mood = { kelvin: number; key: number; beams: number; reflect: number; exposure: number; dust: number };
+
+export const MOODS: Record<keyof typeof POSES, Mood> = {
+  hero: { kelvin: 3900, key: 1.6, beams: 0.9, reflect: 1, exposure: 1, dust: 1 },
+  profile: { kelvin: 4700, key: 1.35, beams: 0.65, reflect: 1.1, exposure: 0.95, dust: 0.8 },
+  exploded: { kelvin: 5200, key: 1.5, beams: 1.0, reflect: 0.45, exposure: 1, dust: 1 },
+  movement: { kelvin: 4100, key: 1.25, beams: 0.35, reflect: 0.6, exposure: 0.96, dust: 0.5 },
+  materials: { kelvin: 4300, key: 1.6, beams: 0.75, reflect: 1.15, exposure: 1, dust: 0.8 },
+  configure: { kelvin: 5000, key: 1.6, beams: 0.45, reflect: 0.9, exposure: 1.04, dust: 0.5 },
+};
+
+/** Hero: a slow light sweep across the dial as you scroll (story units). */
+export const DIAL_SWEEP = { start: 2, end: 68 };
+
 /** Camera moves: [from, to, start, end] in scroll units. */
 export const MOVES: [keyof typeof POSES, keyof typeof POSES, number, number][] = [
-  ['hero', 'profile', 60, 205],
+  ['hero', 'profile', 72, 215],
   ['profile', 'exploded', 320, 470],
   ['exploded', 'movement', 720, 880],
   ['movement', 'materials', 985, 1150],
@@ -119,7 +138,7 @@ export const METAL = { start: 1235, length: 55 };
 
 /** Text cues: [selector, inStart, outStart] in scroll units. Each fade is 20 units. */
 export const TEXT_CUES: [string, number, number | null][] = [
-  ['[data-cue="s2"]', 210, 295],
+  ['[data-cue="s2"]', 218, 295],
   ['[data-cue="s3"]', 612, 692],
   ['[data-cue="s4"]', 885, 958],
   ['[data-cue="s5a"]', 1155, 1212],

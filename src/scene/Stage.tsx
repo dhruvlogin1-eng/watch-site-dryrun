@@ -5,7 +5,11 @@ import * as THREE from 'three';
 
 import { FORCE_HQ } from '../lib/debug';
 import { isMobile } from '../lib/media';
+import { Beams } from './atmosphere/Beams';
+import { Dust } from './atmosphere/Dust';
+import { Effects } from './Effects';
 import { Floor } from './Floor';
+import { LAYER_NO_REFLECT } from './look';
 import { Lighting } from './Lighting';
 import { StoryRig, WATCH_FRAME } from './StoryRig';
 import { Watch } from './watch/Watch';
@@ -31,7 +35,10 @@ export function Stage() {
         dpr={dpr}
         camera={{ position: [0, 0, 8], fov: 30, near: 0.1, far: 50 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
-        onCreated={({ gl }) => {
+        onCreated={({ gl, camera, scene }) => {
+          // The main camera also sees what the floor reflection skips.
+          camera.layers.enable(LAYER_NO_REFLECT);
+          scene.fog = new THREE.Fog(BG, 10, 20);
           gl.toneMapping = THREE.NeutralToneMapping;
           gl.toneMappingExposure = 0;
         }}
@@ -53,6 +60,10 @@ export function Stage() {
           <Watch lite={lite} />
         </StoryRig>
         <Floor y={-WATCH_FRAME.height / 2 - 0.07} lite={lite} />
+        <Beams />
+        <Dust count={lite ? 160 : 700} />
+        {/* Desktop only: no post-processing on phones or struggling devices. */}
+        {!lite && <Effects />}
       </Canvas>
     </div>
   );

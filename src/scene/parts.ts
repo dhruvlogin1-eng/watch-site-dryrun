@@ -12,5 +12,8 @@ export const parts: {
   materials?: WatchMaterials;
   print?: THREE.MeshStandardMaterial;
   keyLight?: THREE.DirectionalLight;
+  sweepLight?: THREE.PointLight;
+  crystalFull?: THREE.Mesh;
+  crystalCheap?: THREE.Mesh;
   floor?: { setOpacity: (k: number) => void };
 } = {};

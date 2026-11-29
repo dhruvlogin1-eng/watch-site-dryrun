@@ -21,6 +21,14 @@ export function Lighting() {
         intensity={1.6}
         color="#fff3e3"
       />
+      <pointLight
+        ref={(l) => {
+          parts.sweepLight = l ?? undefined;
+        }}
+        intensity={0}
+        distance={6}
+        decay={2}
+      />
     </>
   );
 }

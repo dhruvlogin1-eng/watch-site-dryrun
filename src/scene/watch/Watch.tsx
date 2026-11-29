@@ -31,6 +31,7 @@ import {
 import { HDRI_STUDIO } from '../../lib/assets';
 import { Movement } from './movement/Movement';
 import { registerEnv } from '../envRegistry';
+import { LAYER_FLOOR_CONTACT, LAYER_NO_REFLECT } from '../look';
 import { parts } from '../parts';
 import { createWatchMaterials } from './materials';
 import { dialPrintTexture } from './textures';
@@ -166,6 +167,17 @@ export function Watch({ lite, ...props }: WatchProps) {
 
   const rootRef = useRef<THREE.Group>(null);
   useLayoutEffect(() => {
+    // Only the strap and bracelet reach the floor: they alone cast the
+    // contact shadow.
+    for (const name of ['leather', 'buckle', 'outerLinks', 'centreLinks']) {
+      rootRef.current?.getObjectByName(name)?.layers.enable(LAYER_FLOOR_CONTACT);
+    }
+    // The soft floor reflection only shows the large forms; everything else
+    // is left out of it (it would be invisible there, and costs draw calls).
+    const REFLECTED = new Set(['caseMiddle', 'lugs', 'crown', 'bezel', 'caseBackShell', 'leather', 'buckle', 'outerLinks', 'centreLinks']);
+    rootRef.current?.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && !REFLECTED.has(o.name)) o.layers.set(LAYER_NO_REFLECT);
+    });
     parts.watch = rootRef.current ?? undefined;
     parts.materials = materials;
     parts.print = printMaterial;
@@ -211,7 +223,7 @@ export function Watch({ lite, ...props }: WatchProps) {
         <Movement lite={lite} />
 
         <group name="caseBack">
-          <mesh geometry={geo.caseBack} material={materials.polishedSteel} />
+          <mesh name="caseBackShell" geometry={geo.caseBack} material={materials.polishedSteel} />
         </group>
 
         <group name="strap">

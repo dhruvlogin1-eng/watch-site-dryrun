@@ -9,20 +9,25 @@ import {
   CLOSEUP_EXTRA_MM,
   CLOSEUP_LIFT,
   CONFIGURE,
+  DIAL_SWEEP,
   EXPLODE,
   EXPLODE_MM,
   EXPLODE_PARTS,
   fromScroll,
   METAL,
+  MOODS,
   MOVES,
   POSES,
   REASSEMBLE,
   SCROLL_DURATION,
   signalSceneReady,
   story,
+  type Mood,
   type Pose,
 } from '../story/config';
+import { kelvin } from './atmosphere/kelvin';
 import { applyEnvSweep } from './envRegistry';
+import { look } from './look';
 import { parts } from './parts';
 
 /** Size of the whole watch (with strap) in world units, for framing. */
@@ -32,6 +37,8 @@ const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 const power3Out = (x: number) => 1 - (1 - x) ** 3;
 
 const POSE_KEYS = Object.keys(POSES.hero) as (keyof Pose)[];
+const MOOD_KEYS = Object.keys(MOODS.hero) as (keyof Mood)[];
+const DIAL_REST_Y = Math.PI * 2.05;
 
 /** Steel and yellow gold, as metal reflectance colours. */
 const METALS = {
@@ -60,6 +67,9 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
   const tmp = useMemo(
     () => ({
       pose: { ...POSES.hero } as Pose,
+      mood: { ...MOODS.hero } as Mood,
+      subject: new THREE.Vector3(),
+      white: new THREE.Color(1, 1, 1),
       pivot: new THREE.Vector3(),
       mv: new THREE.Vector3(),
       dir: new THREE.Vector3(),
@@ -95,11 +105,16 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
 
     // --- Pose: the last camera move that has started, eased.
     const pose = tmp.pose;
+    const mood = tmp.mood;
     Object.assign(pose, POSES.hero);
+    Object.assign(mood, MOODS.hero);
     for (const [from, to, start, end] of MOVES) {
       if (s < start) break;
       const k = ease((s - start) / (end - start));
       for (const key of POSE_KEYS) pose[key] = POSES[from][key] + (POSES[to][key] - POSES[from][key]) * k;
+      // The light changes with a slower ease than the camera: a room change.
+      const km = THREE.MathUtils.smootherstep(clamp01((s - start) / (end - start)), 0, 1);
+      for (const key of MOOD_KEYS) mood[key] = MOODS[from][key] + (MOODS[to][key] - MOODS[from][key]) * (reduced ? k : km);
     }
 
     // --- Watch orientation, with a slow idle sway when allowed.
@@ -138,6 +153,12 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     }
     const movement = tmp.groups?.movement;
     if (movement) movement.visible = anyExplode > 0.001 || pose.focus > 0.001;
+    // Desktop: refraction only while the crystal sits on the watch.
+    if (parts.crystalFull && parts.crystalCheap) {
+      const apart = anyExplode > 0.001 || pose.focus > 0.001;
+      parts.crystalFull.visible = !apart;
+      parts.crystalCheap.visible = apart;
+    }
 
     // --- Case metal: the story's steel-to-gold in section 5, then the
     // configurator's choice from section 6 on.
@@ -156,6 +177,7 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       m.dial.color.setRGB(blend.dial[0], blend.dial[1], blend.dial[2], THREE.SRGBColorSpace);
       m.dial.metalness = blend.dialMetal;
       m.dial.roughness = blend.dialRough;
+      m.dial.envMapRotation.set(0, DIAL_REST_Y, 0);
       m.dial.envMapIntensity = blend.dialEnv;
       parts.print?.color.setRGB(blend.print[0], blend.print[1], blend.print[2], THREE.SRGBColorSpace);
       m.leather.color.copy(tmp.leatherBrown).lerp(tmp.leatherBlack, blend.blackLeather);
@@ -195,16 +217,33 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     // Phones: a touch more light while configuring, so the watch reads
     // bright above the options.
     const configExposure = mobile ? 1 + 0.22 * ease((s - CONFIGURE.start) / CONFIGURE.length) : 1;
-    gl.toneMappingExposure = exposure * configExposure;
+    const finalExposure = exposure * configExposure * mood.exposure;
+    gl.toneMappingExposure = finalExposure;
+    look.exposure = finalExposure;
+    kelvin(mood.kelvin, look.beamColor);
+    look.beams = mood.beams * exposure;
+    look.dust = mood.dust * exposure;
+    look.reflect = mood.reflect;
     const sweepOffset = (1 - sweep) * -Math.PI * 0.7;
     applyEnvSweep(sweepOffset);
     // Entering the configurator the studio turns with the camera, early in
     // the move, so the case flank stays lit instead of falling into shadow.
     const configLight = 0.2 * Math.PI * ease((s - CONFIGURE.start) / 60);
     scene.environmentRotation.set(0, SCENE_ENV_Y + sweepOffset + configLight, 0);
+    // Hero: as you scroll, a small light travels across the front of the
+    // dial; on the sunburst it draws a radial streak that moves with it.
+    if (parts.sweepLight) {
+      const k = clamp01((s - DIAL_SWEEP.start) / (DIAL_SWEEP.end - DIAL_SWEEP.start));
+      const e = THREE.MathUtils.smootherstep(k, 0, 1);
+      parts.sweepLight.position.set(-1.6 + 3.2 * e, 0.7 - 0.45 * e, 0.9);
+      parts.sweepLight.intensity = 20 * Math.sin(Math.PI * k) * exposure;
+      kelvin(4200, parts.sweepLight.color);
+    }
     if (parts.keyLight) {
       parts.keyLight.position.set(-3.5 - (1 - sweep) * 9, 4, 5);
-      parts.keyLight.intensity = 1.6 * exposure;
+      parts.keyLight.intensity = mood.key * exposure;
+      // Half way to white: the mood shifts warm or cool without tinting metal.
+      kelvin(mood.kelvin + 900, parts.keyLight.color).lerp(tmp.white, 0.5);
     }
     parts.floor?.setOpacity(exposure * (1 - Math.max(anyExplode, pose.focus)));
 
@@ -223,6 +262,11 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       movement.localToWorld(tmp.mv.set(0, 0, -1.8));
       tmp.pivot.lerp(tmp.mv, pose.focus);
     }
+    // Depth of field: the subject stays sharp; the further the camera, the
+    // deeper the sharp zone, so wide shots stay crisp and macros fall off.
+    tmp.subject.copy(tmp.pivot);
+    look.dofTarget.copy(tmp.subject);
+    look.focusRange = Math.max(dist * 0.5, 0.35);
 
     const az = THREE.MathUtils.degToRad(pose.az);
     const el = THREE.MathUtils.degToRad(pose.el);
@@ -239,6 +283,11 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     camera.position.copy(tmp.pivot).addScaledVector(tmp.dir, dist);
     camera.near = Math.max(dist * 0.02, 0.02);
     camera.far = dist + 30;
+    // The floor fades into the dark beyond the watch.
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.near = dist + 1.2;
+      scene.fog.far = dist + 9;
+    }
     camera.lookAt(tmp.pivot);
     camera.updateProjectionMatrix();
   });
