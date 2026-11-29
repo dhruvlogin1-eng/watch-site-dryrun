@@ -9,7 +9,7 @@ import { floorPoolTexture } from './watch/textures';
  * An implied floor: a small, faint pool of key light (falloff only) and a
  * tight, soft contact shadow where the strap meets it.
  */
-export function Floor({ y, mobile }: { y: number; mobile: boolean }) {
+export function Floor({ y, lite }: { y: number; lite: boolean }) {
   const pool = useMemo(() => floorPoolTexture(), []);
   const poolMat = useRef<THREE.MeshBasicMaterial>(null);
   const shadow = useRef<THREE.Group>(null);
@@ -48,9 +48,9 @@ export function Floor({ y, mobile }: { y: number; mobile: boolean }) {
           width={1.8}
           depth={1.8}
           far={0.25}
-          blur={mobile ? 3 : 4}
+          blur={lite ? 3 : 4}
           opacity={0.9}
-          resolution={mobile ? 128 : 256}
+          resolution={lite ? 96 : 256}
         />
       </group>
     </group>

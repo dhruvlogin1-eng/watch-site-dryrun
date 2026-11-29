@@ -3,6 +3,7 @@
  *   ?time=10:08:37  freezes the hands at that time
  *   ?still          stops the watch's idle sway
  *   ?intro=0.4      freezes the load intro at that point (0..1)
+ *   ?hq             keeps full quality (skips PerformanceMonitor, for screenshots)
  * Normal visitors never pass these, so the site behaves as usual.
  */
 const params =
@@ -21,3 +22,5 @@ export const STILL = params.has('still');
 
 const intro = params.get('intro');
 export const FROZEN_INTRO = intro === null || Number.isNaN(Number(intro)) ? null : Number(intro);
+
+export const FORCE_HQ = params.has('hq');

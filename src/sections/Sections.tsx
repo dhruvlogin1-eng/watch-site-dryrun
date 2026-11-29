@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-import { SECTION_VH } from '../story/config';
+import { sectionHeightVh } from '../story/config';
 import { useStory } from '../story/useStory';
 import { Configurator } from './Configurator';
 import { Footer } from './Footer';
@@ -18,7 +18,7 @@ export function Sections() {
   return (
     <main className="content">
       <div ref={storyRef} className="story">
-        <section id="s1-darkness" className="story-section" style={{ height: `${SECTION_VH[0]}vh` }} aria-label="ORVANE Meridian">
+        <section id="s1-darkness" className="story-section" style={{ height: `${sectionHeightVh(0)}vh` }} aria-label="ORVANE Meridian">
           <div className="story-frame">
             <div className="hero" data-hero>
               <p className="label hero__label" data-intro="label">
@@ -34,7 +34,7 @@ export function Sections() {
           </div>
         </section>
 
-        <section id="s2-case" className="story-section" style={{ height: `${SECTION_VH[1]}vh` }} aria-labelledby="s2-title">
+        <section id="s2-case" className="story-section" style={{ height: `${sectionHeightVh(1)}vh` }} aria-labelledby="s2-title">
           <div className="story-frame">
             <div className="copy copy--left" data-cue="s2">
               <p className="label"><span className="num">01</span> The case</p>
@@ -43,7 +43,7 @@ export function Sections() {
           </div>
         </section>
 
-        <section id="s3-construction" className="story-section" style={{ height: `${SECTION_VH[2]}vh` }} aria-labelledby="s3-title">
+        <section id="s3-construction" className="story-section" style={{ height: `${sectionHeightVh(2)}vh` }} aria-labelledby="s3-title">
           <div className="story-frame">
             <div className="copy copy--left copy--low" data-cue="s3">
               <p className="label"><span className="num">02</span> Construction</p>
@@ -52,7 +52,7 @@ export function Sections() {
           </div>
         </section>
 
-        <section id="s4-movement" className="story-section" style={{ height: `${SECTION_VH[3]}vh` }} aria-labelledby="s4-title">
+        <section id="s4-movement" className="story-section" style={{ height: `${sectionHeightVh(3)}vh` }} aria-labelledby="s4-title">
           <div className="story-frame">
             <div className="copy copy--left" data-cue="s4">
               <p className="label"><span className="num">03</span> The movement</p>
@@ -61,7 +61,7 @@ export function Sections() {
           </div>
         </section>
 
-        <section id="s5-materials" className="story-section" style={{ height: `${SECTION_VH[4]}vh` }} aria-labelledby="s5-title">
+        <section id="s5-materials" className="story-section" style={{ height: `${sectionHeightVh(4)}vh` }} aria-labelledby="s5-title">
           <div className="story-frame">
             <div className="copy copy--right" data-cue="s5a">
               <p className="label"><span className="num">04</span> Materials</p>
@@ -73,7 +73,7 @@ export function Sections() {
             </div>
           </div>
         </section>
-        <section id="s6-configurator" className="story-section" style={{ height: `${SECTION_VH[5]}vh` }} aria-label="Configure">
+        <section id="s6-configurator" className="story-section" style={{ height: `${sectionHeightVh(5)}vh` }} aria-label="Configure">
           <div className="story-frame">
             <Configurator />
           </div>

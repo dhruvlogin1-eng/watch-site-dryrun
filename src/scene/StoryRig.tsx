@@ -9,14 +9,15 @@ import {
   CLOSEUP_EXTRA_MM,
   CLOSEUP_LIFT,
   CONFIGURE,
-  DURATION,
   EXPLODE,
   EXPLODE_MM,
   EXPLODE_PARTS,
+  fromScroll,
   METAL,
   MOVES,
   POSES,
   REASSEMBLE,
+  SCROLL_DURATION,
   signalSceneReady,
   story,
   type Pose,
@@ -90,7 +91,7 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     if (!watch) return;
     // A couple of frames after mount everything has compiled and drawn once.
     if (++frames.current === 3) signalSceneReady();
-    const s = story.p * DURATION;
+    const s = fromScroll(story.p * SCROLL_DURATION);
 
     // --- Pose: the last camera move that has started, eased.
     const pose = tmp.pose;
@@ -117,7 +118,9 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       const k = out * (1 - back);
       anyExplode = Math.max(anyExplode, k);
       const g = tmp.groups?.[name];
-      if (g) g.position.z = k * EXPLODE_MM[i] + lift * CLOSEUP_EXTRA_MM[i];
+      // Phones frame the close-up from further back, so the parts lifted out
+      // of the way must travel further to clear the frame.
+      if (g) g.position.z = k * EXPLODE_MM[i] + lift * CLOSEUP_EXTRA_MM[i] * (mobile ? 2.4 : 1);
     });
     if (mobile) {
       // Narrow screens: centred subject above a text band at the bottom. The
@@ -128,7 +131,7 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       pose.sy = 0.36 - 0.1 * conf;
       // Near profile the strap loop is far wider than the watch's face.
       const profile = THREE.MathUtils.smoothstep(Math.abs(pose.yaw), 1.0, 1.3);
-      pose.dist *= (1.08 + 0.4 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
+      pose.dist *= (1.08 + 0.58 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
       pose.dist = THREE.MathUtils.lerp(pose.dist, Math.max(pose.dist, 0.82), pose.focus);
       pose.dist *= 1 + 0.32 * conf;
     }
@@ -204,8 +207,10 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     // --- Camera.
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const aspect = size.width / size.height;
-    const fitH = WATCH_FRAME.height / (2 * t * (mobile ? 0.66 : 0.78));
-    const fitW = WATCH_FRAME.width / (2 * t * aspect * (mobile ? 0.8 : 0.5));
+    // Phones: pulled back so the whole watch fits in portrait, with room for
+    // the browser's toolbars.
+    const fitH = WATCH_FRAME.height / (2 * t * (mobile ? 0.58 : 0.78));
+    const fitW = WATCH_FRAME.width / (2 * t * aspect * (mobile ? 0.72 : 0.5));
     const dist = Math.max(fitH, fitW) * pose.dist;
 
     watch.updateMatrixWorld(true);

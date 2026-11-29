@@ -1,3 +1,5 @@
+import { isMobile } from '../lib/media';
+
 /*
  * The scroll story, in one place. Every position is in "scroll units":
  * 1 unit = 1vh of scroll. The scrubbed timeline runs from 0 to DURATION and
@@ -8,12 +10,54 @@
 export const SECTION_VH = [160, 260, 400, 340, 320, 260] as const;
 export const DURATION = SECTION_VH.reduce((a, b) => a + b, 0) - 100;
 
+/*
+ * Phones get shorter sections: the held part of each section (everything but
+ * the final 100vh where it scrolls away) is compressed by SECTION_K. Story
+ * units stay the same everywhere; these two functions map between story units
+ * and real scroll (in vh), section by section, so every move and text cue
+ * still lands inside its section.
+ */
+export const SECTION_K = isMobile() ? 0.62 : 1;
+const held = SECTION_VH.map((h) => h - 100);
+const storyTops = SECTION_VH.map((_, i) => SECTION_VH.slice(0, i).reduce((a, b) => a + b, 0));
+export const sectionHeightVh = (i: number) => 100 + SECTION_K * held[i];
+const scrollTops = SECTION_VH.map((_, i) => Array.from({ length: i }, (_, j) => sectionHeightVh(j)).reduce((a, b) => a + b, 0));
+
+export function toScroll(s: number) {
+  let i = SECTION_VH.length - 1;
+  while (i > 0 && s < storyTops[i]) i--;
+  const local = s - storyTops[i];
+  return local <= held[i]
+    ? scrollTops[i] + SECTION_K * local
+    : scrollTops[i] + SECTION_K * held[i] + (local - held[i]);
+}
+
+export function fromScroll(y: number) {
+  let i = SECTION_VH.length - 1;
+  while (i > 0 && y < scrollTops[i]) i--;
+  const local = y - scrollTops[i];
+  const heldScroll = SECTION_K * held[i];
+  return local <= heldScroll
+    ? storyTops[i] + local / SECTION_K
+    : storyTops[i] + held[i] + (local - heldScroll);
+}
+
+/** Length of the scrubbed timeline, in vh of real scroll. */
+export const SCROLL_DURATION = toScroll(DURATION);
+
 /** Resolves once the 3D scene has rendered its first frame with all assets. */
 let markReady: () => void = () => undefined;
 export const sceneReady = new Promise<void>((resolve) => {
   markReady = resolve;
 });
 export const signalSceneReady = () => markReady();
+
+/** Opens when the loading screen starts to fade: the intro plays then. */
+let openGate: () => void = () => undefined;
+export const introGate = new Promise<void>((resolve) => {
+  openGate = resolve;
+});
+export const openIntroGate = () => openGate();
 
 /** Mutable story state, written by GSAP, read in useFrame. */
 export const story = {

@@ -364,10 +364,29 @@ function createMaterials() {
   };
 }
 
-/** Starts hidden; the story rig shows it for the exploded view and close-up. */
-export function Movement() {
+/**
+ * Starts hidden; the story rig shows it for the exploded view and close-up.
+ * lite (phones): fewer wheels, no pallet fork, a lighter hairspring, and
+ * glossy rubies without transmission.
+ */
+export function Movement({ lite = false }: { lite?: boolean }) {
   const geo = useMemo(() => buildGeometry(), []);
-  const materials = useMemo(() => createMaterials(), []);
+  const materials = useMemo(() => {
+    const m = createMaterials();
+    if (lite) {
+      // No transmission on phones: a deep glossy stone instead.
+      m.ruby = new THREE.MeshPhysicalMaterial({
+        name: 'rubyLite',
+        color: '#5a0612',
+        metalness: 0,
+        roughness: 0.08,
+        clearcoat: 1,
+        clearcoatRoughness: 0.02,
+        envMapIntensity: 1.6,
+      }) as typeof m.ruby;
+    }
+    return m;
+  }, [lite]);
 
   const env = useEnvironment({ files: HDRI_STUDIO });
   useLayoutEffect(() => {
@@ -402,9 +421,10 @@ export function Movement() {
   }, []);
 
   // Hairspring ribbon.
+  const springPoints = lite ? 260 : SPRING.points;
   const spring = useMemo(() => {
     const g = new THREE.BufferGeometry();
-    const n = SPRING.points;
+    const n = springPoints;
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3));
     const normals = new Float32Array(n * 2 * 3);
     for (let i = 0; i < n * 2; i++) normals[i * 3 + 2] = 1;
@@ -416,7 +436,7 @@ export function Movement() {
     }
     g.setIndex(index);
     return g;
-  }, []);
+  }, [springPoints]);
 
   const refs = {
     barrel: useRef<THREE.Mesh>(null),
@@ -431,7 +451,8 @@ export function Movement() {
 
   const updateSpring = (theta: number) => {
     const pos = spring.attributes.position as THREE.BufferAttribute;
-    const { r0, r1, turns, points, width } = SPRING;
+    const { r0, r1, turns, width } = SPRING;
+    const points = springPoints;
     for (let i = 0; i < points; i++) {
       const s = i / (points - 1);
       const r = r0 + (r1 - r0) * s;
@@ -460,11 +481,11 @@ export function Movement() {
     const third = -fourth * (6 / 60);
     const centre = -third * (8 / 48);
     const barrel = -centre * (9 / 72);
-    refs.escape.current!.rotation.z = escape;
-    refs.fourth.current!.rotation.z = fourth;
-    refs.third.current!.rotation.z = third;
-    refs.centre.current!.rotation.z = centre;
-    refs.barrel.current!.rotation.z = barrel;
+    if (refs.escape.current) refs.escape.current.rotation.z = escape;
+    if (refs.fourth.current) refs.fourth.current.rotation.z = fourth;
+    if (refs.third.current) refs.third.current.rotation.z = third;
+    if (refs.centre.current) refs.centre.current.rotation.z = centre;
+    if (refs.barrel.current) refs.barrel.current.rotation.z = barrel;
 
     const theta = BALANCE_AMPLITUDE * Math.sin(Math.PI * 2 * BALANCE_HZ * t);
     refs.balance.current!.rotation.z = theta;
@@ -473,7 +494,7 @@ export function Movement() {
     // The fork flicks from one banking pin to the other at each beat.
     const from = beats % 2 === 0 ? -1 : 1;
     const side = from + (-from - from) * step;
-    refs.fork.current!.rotation.z = FORK_ANGLE + side * 0.14;
+    if (refs.fork.current) refs.fork.current.rotation.z = FORK_ANGLE + side * 0.14;
   });
 
   useLayoutEffect(() => updateSpring(0), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -484,21 +505,27 @@ export function Movement() {
       <mesh name="mainPlate" geometry={geo.plate} material={[materials.plate, materials.polished]} />
       <mesh name="bridges" geometry={geo.bridges} material={[materials.bridgeTop, materials.polished]} />
 
-      <group position={[BARREL.x, BARREL.y, 0]}>
-        <mesh name="barrel" ref={refs.barrel} geometry={geo.barrel} material={materials.arbor} />
-      </group>
+      {!lite && (
+        <group position={[BARREL.x, BARREL.y, 0]}>
+          <mesh name="barrel" ref={refs.barrel} geometry={geo.barrel} material={materials.arbor} />
+        </group>
+      )}
       <mesh name="centreWheel" ref={refs.centre} geometry={geo.centre} material={materials.arbor} position={[CENTRE.x, CENTRE.y, 0]} />
-      <mesh name="thirdWheel" ref={refs.third} geometry={geo.third} material={materials.arbor} position={[THIRD.x, THIRD.y, 0]} />
+      {!lite && (
+        <mesh name="thirdWheel" ref={refs.third} geometry={geo.third} material={materials.arbor} position={[THIRD.x, THIRD.y, 0]} />
+      )}
       <mesh name="fourthWheel" ref={refs.fourth} geometry={geo.fourth} material={materials.arbor} position={[FOURTH.x, FOURTH.y, 0]} />
       <mesh name="escapeWheel" ref={refs.escape} geometry={geo.escape} material={materials.arbor} position={[ESCAPE.x, ESCAPE.y, 0]} />
-      <mesh
-        name="palletFork"
-        ref={refs.fork}
-        geometry={geo.fork}
-        material={materials.polished}
-        position={[FORK.x, FORK.y, L3]}
-        rotation-z={FORK_ANGLE}
-      />
+      {!lite && (
+        <mesh
+          name="palletFork"
+          ref={refs.fork}
+          geometry={geo.fork}
+          material={materials.polished}
+          position={[FORK.x, FORK.y, L3]}
+          rotation-z={FORK_ANGLE}
+        />
+      )}
 
       <group position={[BALANCE.x, BALANCE.y, L4 + 0.05]}>
         <mesh name="balanceWheel" ref={refs.balance} geometry={geo.balance} material={materials.gilt} />

@@ -8,19 +8,19 @@ import gsap from 'gsap';
 
 export const OPTIONS = {
   dial: [
-    { id: 'black', label: 'Black' },
-    { id: 'ivory', label: 'Ivory' },
-    { id: 'blue', label: 'Deep blue' },
-    { id: 'green', label: 'Forest green' },
+    { id: 'black', label: 'Black', short: 'Black' },
+    { id: 'ivory', label: 'Ivory', short: 'Ivory' },
+    { id: 'blue', label: 'Deep blue', short: 'Blue' },
+    { id: 'green', label: 'Forest green', short: 'Green' },
   ],
   strap: [
-    { id: 'brown', label: 'Brown leather' },
-    { id: 'black', label: 'Black leather' },
-    { id: 'bracelet', label: 'Steel bracelet' },
+    { id: 'brown', label: 'Brown leather', short: 'Brown' },
+    { id: 'black', label: 'Black leather', short: 'Black' },
+    { id: 'bracelet', label: 'Steel bracelet', short: 'Bracelet' },
   ],
   case: [
-    { id: 'steel', label: 'Steel' },
-    { id: 'gold', label: 'Yellow gold' },
+    { id: 'steel', label: 'Steel', short: 'Steel' },
+    { id: 'gold', label: 'Yellow gold', short: 'Gold' },
   ],
 } as const;
 

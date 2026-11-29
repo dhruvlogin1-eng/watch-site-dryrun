@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-import { FROZEN_INTRO } from '../lib/debug';
 import { prefersReducedMotion } from '../lib/media';
-import { DURATION, HERO_OUT, sceneReady, story, TEXT_CUES } from './config';
+import { FROZEN_INTRO, STILL } from '../lib/debug';
+import { HERO_OUT, introGate, SCROLL_DURATION, story, TEXT_CUES, toScroll } from './config';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -34,9 +34,9 @@ export function useStory(storyRef: React.RefObject<HTMLElement | null>) {
         story.intro = 1;
         gsap.set(q('[data-intro]'), { opacity: 1, y: 0 });
       } else {
-        // Plays once the scene has actually rendered, so the reveal is seen.
+        // Plays as the loading screen fades, so the reveal is seen.
         const intro = gsap.timeline({ paused: true });
-        sceneReady.then(() => intro.play());
+        introGate.then(() => intro.play());
         intro.to(story, { intro: 1, duration: 3.4, ease: 'none' }, 0.4);
         intro.fromTo(
           q('[data-intro="label"]'),
@@ -74,13 +74,18 @@ export function useStory(storyRef: React.RefObject<HTMLElement | null>) {
           scrub: reduced ? true : 0.8,
         },
       });
-      tl.fromTo(story, { p: 0 }, { p: 1, duration: DURATION }, 0);
-      tl.to(q('[data-hero]'), { opacity: 0, y: -24, duration: HERO_OUT.length, ease: 'power3.out' }, HERO_OUT.start);
+      // Positions are story units mapped to real scroll (shorter on phones).
+      const at = (s: number) => toScroll(s);
+      const span = (s: number, length: number) => toScroll(s + length) - toScroll(s);
+      tl.fromTo(story, { p: 0 }, { p: 1, duration: SCROLL_DURATION }, 0);
+      tl.to(q('[data-hero]'), { opacity: 0, y: -24, duration: span(HERO_OUT.start, HERO_OUT.length), ease: 'power3.out' }, at(HERO_OUT.start));
       for (const [selector, inAt, outAt] of TEXT_CUES) {
         const target = q(selector);
-        tl.fromTo(target, { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: FADE, ease: 'power3.out' }, inAt);
-        if (outAt !== null) tl.to(target, { opacity: 0, y: -20, duration: FADE, ease: 'power3.out' }, outAt);
+        tl.fromTo(target, { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: span(inAt, FADE), ease: 'power3.out' }, at(inAt));
+        if (outAt !== null) tl.to(target, { opacity: 0, y: -20, duration: span(outAt, FADE), ease: 'power3.out' }, at(outAt));
       }
+      // Test hook: map story units to scroll (only with ?still).
+      if (STILL) (window as unknown as { __toScroll: typeof toScroll }).__toScroll = toScroll;
     }, el);
 
     return () => {

@@ -607,30 +607,35 @@ body {
   margin: 2rem 0 0;
 }
 
+/* Review: label column and value column on a shared baseline, values at
+   reading size so the eye can run straight down the list. */
 .review > div {
   display: grid;
-  grid-template-columns: 7rem 1fr;
-  gap: 1rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  grid-template-columns: 7.5rem 1fr;
+  align-items: baseline;
+  gap: 1.2rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .review dt {
-  color: color-mix(in srgb, var(--text) 50%, transparent);
-  padding-top: 0.2rem;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
 }
 
 .review dd {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .review__price {
   font-family: var(--font-display);
-  font-size: 1.5rem !important;
+  font-size: 2rem !important;
   font-weight: 300;
+  line-height: 1;
 }
 
 .reserve__fine {
@@ -735,5 +740,197 @@ body {
   .footer__links {
     flex-direction: column;
     gap: 1rem;
+  }
+}
+
+/* ---- Loading screen ------------------------------------------------------ */
+
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8rem;
+  background: var(--bg);
+}
+
+.loader__brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.loader__track {
+  position: relative;
+  display: block;
+  width: min(15rem, 52vw);
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+
+.loader__line {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+html.is-loading,
+html.is-loading body {
+  overflow: hidden;
+}
+
+/* ---- Phones: readable, thumb-friendly ---------------------------------- */
+
+.choice__short {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .label {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+  }
+
+  .configurator {
+    bottom: max(3vh, env(safe-area-inset-bottom));
+  }
+
+  .configurator > .label {
+    margin-bottom: 0.2rem;
+  }
+
+  .options {
+    margin-top: 0.4rem;
+  }
+
+  /* One line per group: legend, then the options spread across the row. */
+  .option-group {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  .option-group__legend {
+    float: left;
+    width: 4.2rem;
+    flex: none;
+    margin: 0;
+    font-size: 0.6875rem;
+  }
+
+  .option-group__choices {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .choice {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+  }
+
+  .choice:first-child {
+    justify-content: flex-start;
+  }
+
+  .choice:last-child {
+    justify-content: flex-end;
+  }
+
+  .choice__label {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+  }
+
+  .choice__label::after {
+    bottom: 10px;
+  }
+
+  /* Short labels on phones; the full names stay for screen readers. */
+  .choice__long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .choice__short {
+    display: inline;
+  }
+
+  .price {
+    margin-top: 0.7rem;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .price__value {
+    font-size: 2rem;
+  }
+
+  .reserve-link {
+    margin-top: 0.6rem;
+    padding: 0.9rem 0 0.4rem;
+  }
+
+  .copy .headline,
+  .headline {
+    font-size: clamp(2rem, 8.6vw, 2.6rem);
+  }
+
+  .reserve__summary,
+  .field__msg {
+    font-size: 0.9375rem;
+  }
+
+  .field__input {
+    font-size: 1rem; /* 16px: no zoom-on-focus in iOS Safari */
+    padding: 0.7rem 0;
+  }
+
+  .review > div {
+    grid-template-columns: 6rem 1fr;
+  }
+
+  .action,
+  .text-link {
+    font-size: 0.75rem;
+    padding-top: 0.9rem;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Stack the checkout actions so neither label wraps. */
+  .actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .actions .text-link {
+    margin-left: 0;
+  }
+
+  .action,
+  .text-link {
+    white-space: nowrap;
   }
 }

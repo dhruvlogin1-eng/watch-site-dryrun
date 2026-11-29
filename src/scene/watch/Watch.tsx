@@ -38,14 +38,15 @@ import { dialPrintTexture } from './textures';
 /** World units per millimetre: the 40 mm case is 1.6 units across. */
 export const WATCH_SCALE = 0.04;
 
-type WatchProps = ThreeElements['group'] & { mobile: boolean };
+/** lite: phones or a struggling device. Cheap crystal, reduced movement. */
+type WatchProps = ThreeElements['group'] & { lite: boolean };
 
 /**
  * The ORVANE Meridian, built entirely from code.
  * Named groups (crystal, bezel, hands, dial, movement, caseBack, case, strap)
  * can be animated apart for the exploded view.
  */
-export function Watch({ mobile, ...props }: WatchProps) {
+export function Watch({ lite, ...props }: WatchProps) {
   const materials = useMemo(() => createWatchMaterials(), []);
 
   // Reflector card: hands and markers see the studio turned so a softbox sits
@@ -191,7 +192,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
           <mesh geometry={geo.bezel} material={materials.bezelSteel} />
         </group>
 
-        <Crystal mobile={mobile} />
+        <Crystal mobile={lite} />
 
         <group name="dial">
           <mesh name="dialPlate" geometry={geo.dial} material={materials.dial} />
@@ -206,7 +207,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
         <Hands materials={materials} />
 
         {/* Hidden behind the dial until the exploded view and close-up. */}
-        <Movement />
+        <Movement lite={lite} />
 
         <group name="caseBack">
           <mesh geometry={geo.caseBack} material={materials.polishedSteel} />

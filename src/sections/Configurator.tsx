@@ -43,7 +43,11 @@ export function Configurator() {
                       onChange={() => configStore.set(group, option.id as Config[typeof group])}
                     />
                     <label htmlFor={inputId} className="choice__label">
-                      {option.label}
+                      {/* Full name everywhere for assistive tech; a short one on phones. */}
+                      <span className="choice__long">{option.label}</span>
+                      <span className="choice__short" aria-hidden="true">
+                        {option.short}
+                      </span>
                     </label>
                   </div>
                 );
