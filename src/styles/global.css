@@ -1,0 +1,1063 @@
+:root {
+  --bg: #0b0b0c;
+  --text: #f2eee6;
+  --accent: #c8a96a;
+
+  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
+  --font-ui: 'Inter', system-ui, sans-serif;
+
+  --gutter: clamp(1.25rem, 4vw, 4rem);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Never set scroll-behavior: smooth. Lenis owns scrolling. */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* One fixed 3D canvas behind everything. */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
+}
+
+/* DOM sections scroll over the canvas. */
+.content {
+  position: relative;
+  z-index: 1;
+}
+
+.section {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: var(--gutter);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 300;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.label {
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+/* ---- Scroll story ---------------------------------------------------- */
+
+.story-section {
+  position: relative;
+}
+
+/* Each section's text lives in a sticky full-screen frame. The frame never
+   takes pointer events, so the page stays scrollable everywhere. */
+.story-frame {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+}
+
+.hero {
+  position: absolute;
+  left: var(--gutter);
+  bottom: calc(var(--gutter) * 1.5);
+}
+
+.hero__label {
+  margin-bottom: 1.4rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.dot {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 0.9em;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.brand {
+  font-size: clamp(3.5rem, 8.5vw, 8.5rem);
+}
+
+.scroll-cue {
+  position: absolute;
+  right: var(--gutter);
+  bottom: calc(var(--gutter) * 1.5);
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+/* Story copy: a narrow column beside the watch on desktop. */
+.copy {
+  position: absolute;
+  top: 50%;
+  width: min(30vw, 26rem);
+  transform: translateY(-50%);
+  opacity: 0;
+}
+
+.copy--left {
+  left: var(--gutter);
+}
+
+.copy--right {
+  right: var(--gutter);
+}
+
+.copy--low {
+  top: auto;
+  bottom: 14vh;
+  transform: none;
+}
+
+.copy .label {
+  margin-bottom: 1.6rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.num {
+  margin-right: 1.2em;
+  color: var(--accent);
+}
+
+.headline {
+  font-size: clamp(2.2rem, 3.4vw, 3.9rem);
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 768px) {
+  .brand {
+    font-size: 23vw;
+  }
+
+  .hero__label {
+    margin-bottom: 1rem;
+  }
+
+  .scroll-cue {
+    display: none;
+  }
+
+  /* Phones: text in a band at the bottom; the watch is framed above it. */
+  .copy,
+  .copy--low {
+    top: auto;
+    bottom: 7vh;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    transform: none;
+  }
+
+  .headline {
+    font-size: clamp(1.9rem, 8.4vw, 2.4rem);
+  }
+
+  .copy .label {
+    margin-bottom: 0.9rem;
+  }
+}
+
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Film grain: drawn in code, over everything, never interactive. */
+.grain {
+  position: fixed;
+  inset: -200px;
+  z-index: 50;
+  pointer-events: none;
+  background-repeat: repeat;
+  opacity: 0.7;
+  will-change: transform;
+  animation: grain-shift 0.9s steps(1) infinite;
+}
+
+@keyframes grain-shift {
+  0% { transform: translate3d(0, 0, 0); }
+  17% { transform: translate3d(-63px, 41px, 0); }
+  33% { transform: translate3d(37px, -88px, 0); }
+  50% { transform: translate3d(-102px, -29px, 0); }
+  67% { transform: translate3d(71px, 96px, 0); }
+  83% { transform: translate3d(-18px, 113px, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grain {
+    animation: none;
+  }
+}
+
+/* Intro elements start hidden; the intro timeline (or reduced motion) shows them. */
+[data-intro] {
+  opacity: 0;
+}
+
+/* ---- Configurator (section 6) ------------------------------------------ */
+
+.configurator {
+  position: absolute;
+  top: 50%;
+  left: var(--gutter);
+  width: min(36vw, 30rem);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: auto;
+}
+
+/* Keyboard users can always see what they are on. */
+.configurator:focus-within {
+  opacity: 1 !important;
+}
+
+.configurator > .label {
+  margin-bottom: 1.4rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.options {
+  margin-top: 2.6rem;
+}
+
+.option-group {
+  margin: 0 0 1.8rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.option-group__legend {
+  padding: 0;
+  margin-bottom: 0.9rem;
+  color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.option-group__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.8rem;
+}
+
+.choice {
+  position: relative;
+}
+
+/* The radio stays in the accessibility tree and keyboard order. */
+.choice__input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.choice__label {
+  position: relative;
+  display: inline-block;
+  padding: 0.35rem 0;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+  cursor: pointer;
+  transition: color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Thin gold underline for the selected option. */
+.choice__label::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0.2em; /* trailing letter-spacing */
+  bottom: 0;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.choice__label:hover {
+  color: var(--text);
+}
+
+.choice__input:checked + .choice__label {
+  color: var(--text);
+}
+
+.choice__input:checked + .choice__label::after {
+  transform: scaleX(1);
+}
+
+/* Keyboard focus: gold text and underline, no box. */
+.choice__input:focus-visible + .choice__label {
+  color: var(--accent);
+}
+
+.choice__input:focus-visible + .choice__label::after {
+  transform: scaleX(1);
+}
+
+.price {
+  display: flex;
+  align-items: baseline;
+  gap: 1.6rem;
+  margin-top: 1rem;
+}
+
+.price__label {
+  color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.price__value {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(2rem, 2.6vw, 2.75rem);
+  letter-spacing: -0.01em;
+  font-variant-numeric: lining-nums;
+}
+
+.reserve-link {
+  display: inline-block;
+  margin-top: 1.6rem;
+  padding-bottom: 0.3rem;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent);
+}
+
+.reserve-link:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-bottom-width: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice__label,
+  .choice__label::after {
+    transition: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .configurator {
+    top: auto;
+    bottom: 4vh;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    transform: none;
+  }
+
+  .configurator .headline {
+    display: none;
+  }
+
+  .configurator > .label {
+    margin-bottom: 0;
+  }
+
+  .options {
+    margin-top: 1.2rem;
+  }
+
+  .option-group {
+    margin-bottom: 1rem;
+  }
+
+  .option-group__legend {
+    margin-bottom: 0.3rem;
+  }
+
+  .option-group__choices {
+    gap: 0.2rem 1.3rem;
+  }
+
+  .price {
+    margin-top: 0.4rem;
+  }
+
+  .reserve-link {
+    margin-top: 0.8rem;
+  }
+}
+
+/* ---- Reserve (section 7) ----------------------------------------------- */
+
+.reserve-section {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 14vh var(--gutter);
+}
+
+/* Left column; the watch stays framed on the right. */
+.reserve {
+  width: min(36vw, 30rem);
+}
+
+.reserve__eyebrow {
+  margin-bottom: 1.4rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.reserve .headline:focus {
+  outline: none;
+}
+
+.reserve__summary {
+  margin: 1.4rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+.reserve__form {
+  margin-top: 2.4rem;
+}
+
+.field {
+  margin-bottom: 1.7rem;
+  min-width: 0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2rem;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+/* Underline fields: no boxes. */
+.field__input {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0 0.55rem;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  appearance: none;
+  transition: border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.field__input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.field__input[aria-invalid='true'] {
+  border-bottom-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.field__select {
+  padding-right: 1.4rem;
+  cursor: pointer;
+  /* A thin chevron, drawn as an inline SVG stroke. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F2EEE6' stroke-opacity='.6' stroke-width='1'/%3E%3C/svg%3E");
+  background-position: right 2px center;
+  background-size: 10px 6px;
+  background-repeat: no-repeat;
+}
+
+.field__select option {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Calm inline message: muted text, a short gold rule, no red. */
+.field__msg {
+  margin: 0.55rem 0 0;
+  padding-left: 1.1rem;
+  position: relative;
+  font-size: 0.8125rem;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+}
+
+.field__msg::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 0.6rem;
+  height: 1px;
+  background: var(--accent);
+}
+
+/* Text actions with a thin gold rule; no buttons-as-boxes. */
+.action,
+.text-link {
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: none;
+  border: 0;
+  padding: 0 0 0.35rem;
+  cursor: pointer;
+}
+
+.action {
+  margin-top: 0.6rem;
+  border-bottom: 1px solid var(--accent);
+}
+
+.text-link {
+  margin-left: 1.2rem;
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+  border-bottom: 1px solid transparent;
+  transition: color 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reserve > .text-link {
+  margin-left: 0;
+  margin-top: 1.6rem;
+}
+
+.action:hover,
+.text-link:hover {
+  color: var(--accent);
+}
+
+.action:focus-visible,
+.text-link:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-bottom: 2px solid var(--accent);
+}
+
+.actions {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+/* Said plainly, in sentence case, in the accent colour. */
+.demo-notice {
+  margin: 1.4rem 0 0;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+}
+
+.review {
+  margin: 2rem 0 0;
+}
+
+/* Review: label column and value column on a shared baseline, values at
+   reading size so the eye can run straight down the list. */
+.review > div {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  align-items: baseline;
+  gap: 1.2rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.review dt {
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+.review dd {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.review__price {
+  font-family: var(--font-display);
+  font-size: 2rem !important;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.reserve__fine {
+  margin: 1.4rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+.confirm__label {
+  margin: 2.4rem 0 0.6rem;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+.confirm__code {
+  margin: 0;
+  font-size: clamp(3rem, 5.4vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+/* ---- Footer (section 8) ------------------------------------------------- */
+
+/* Everything in the left column: the watch stays framed on the right. */
+.footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2.2rem;
+  min-height: 56vh;
+  padding: 10vh var(--gutter) calc(var(--gutter) * 1.2);
+}
+
+.footer__brand {
+  font-size: clamp(2.8rem, 6vw, 5.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-weight: 300;
+  margin: 0;
+}
+
+.footer__links {
+  display: flex;
+  gap: 2.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer__link {
+  display: inline-block;
+  padding-bottom: 0.35rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.footer__link:hover,
+.footer__link:focus-visible {
+  outline: none;
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.footer__notice {
+  margin: 0;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+[data-focus-target]:focus {
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  /* Phones: the form fills the screen, so the section is opaque and the
+     watch is never seen behind text. */
+  .reserve-section,
+  .footer {
+    background: var(--bg);
+  }
+
+  .reserve-section {
+    padding: 12vh var(--gutter);
+  }
+
+  .reserve {
+    width: 100%;
+  }
+
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .footer {
+    min-height: auto;
+  }
+
+  .footer__links {
+    flex-direction: column;
+    gap: 1rem;
+  }
+}
+
+/* ---- Loading screen ------------------------------------------------------ */
+
+.loader {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8rem;
+  background: var(--bg);
+}
+
+.loader__brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(2.6rem, 6vw, 5rem);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.loader__track {
+  position: relative;
+  display: block;
+  width: min(15rem, 52vw);
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+
+.loader__line {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+html.is-loading,
+html.is-loading body {
+  overflow: hidden;
+}
+
+/* ---- Phones: readable, thumb-friendly ---------------------------------- */
+
+.choice__short {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .label {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+  }
+
+  .configurator {
+    bottom: max(3vh, env(safe-area-inset-bottom));
+  }
+
+  .configurator > .label {
+    margin-bottom: 0.2rem;
+  }
+
+  .options {
+    margin-top: 0.4rem;
+  }
+
+  /* One line per group: legend, then the options spread across the row. */
+  .option-group {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  .option-group__legend {
+    float: left;
+    width: 4.2rem;
+    flex: none;
+    margin: 0;
+    font-size: 0.6875rem;
+  }
+
+  .option-group__choices {
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .choice {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+  }
+
+  .choice:first-child {
+    justify-content: flex-start;
+  }
+
+  .choice:last-child {
+    justify-content: flex-end;
+  }
+
+  .choice__label {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+  }
+
+  .choice__label::after {
+    bottom: 10px;
+  }
+
+  /* Short labels on phones; the full names stay for screen readers. */
+  .choice__long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .choice__short {
+    display: inline;
+  }
+
+  .price {
+    margin-top: 0.7rem;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .price__value {
+    font-size: 2rem;
+  }
+
+  .reserve-link {
+    margin-top: 0.6rem;
+    padding: 0.9rem 0 0.4rem;
+  }
+
+  .copy .headline,
+  .headline {
+    font-size: clamp(2rem, 8.6vw, 2.6rem);
+  }
+
+  .reserve__summary,
+  .field__msg {
+    font-size: 0.9375rem;
+  }
+
+  .field__input {
+    font-size: 1rem; /* 16px: no zoom-on-focus in iOS Safari */
+    padding: 0.7rem 0;
+  }
+
+  .review > div {
+    grid-template-columns: 6rem 1fr;
+  }
+
+  .action,
+  .text-link {
+    font-size: 0.75rem;
+    padding-top: 0.9rem;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Stack the checkout actions so neither label wraps. */
+  .actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .actions .text-link {
+    margin-left: 0;
+  }
+
+  .action,
+  .text-link {
+    white-space: nowrap;
+  }
+}
+
+/* ---- Final pass ----------------------------------------------------------- */
+
+/* Desktop configurator: tighter rhythm, Reserve sits on the price line. */
+@media (min-width: 769px) {
+  .options {
+    margin-top: 1.9rem;
+  }
+
+  .option-group {
+    margin-bottom: 1.3rem;
+  }
+
+  .price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2rem;
+    margin-top: 0.6rem;
+  }
+
+  .price-row .price,
+  .price-row .reserve-link {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Every section label sits on the same line, whether its headline takes
+     one line or two. */
+  .copy .headline {
+    min-height: 2.04em;
+  }
+}
+
+/* ---- Demo mode (?demo): no cursor, no scrollbars, no chrome -------------- */
+
+html.is-demo,
+html.is-demo * {
+  cursor: none !important;
+}
+
+html.is-demo {
+  scrollbar-width: none;
+}
+
+html.is-demo::-webkit-scrollbar,
+html.is-demo body::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-demo .scroll-cue {
+  display: none;
+}
+
+html.is-demo *:focus,
+html.is-demo *:focus-visible {
+  outline: none !important;
+}
+
+/* The page cannot be scrolled by hand during the demo (scripts still can).
+   Only on the root: overflow on body would break the sticky text frames. */
+html.is-demo {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.is-demo body {
+  touch-action: none;
+}
+
+/* ---- Depth pass: type ------------------------------------------------------ */
+
+/* Headlines rise line by line from behind a mask (SplitText). */
+.headline .line {
+  display: block;
+}
+
+.copy--top {
+  top: 16vh;
+  transform: none;
+}
+
+/* Big numbers that count up as they enter. */
+.stat {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  margin: 2.2rem 0 0;
+  padding-top: 1.4rem;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.stat__num {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(3.4rem, 5.6vw, 6.2rem);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--accent);
+}
+
+.stat__label {
+  max-width: 9rem;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+@media (max-width: 768px) {
+  .copy--top {
+    top: auto;
+  }
+
+  .stat {
+    margin-top: 1rem;
+    padding-top: 0.8rem;
+  }
+
+  .stat__num {
+    font-size: 2.8rem;
+  }
+}
+
+/* No orphans: the browser balances the lines before they are split. */
+.headline {
+  text-wrap: balance;
+}
