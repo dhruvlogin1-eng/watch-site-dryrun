@@ -20,6 +20,10 @@ export function createWatchMaterials() {
     clearcoatRoughness: 0.04,
   });
 
+  // The bezel gets its own reflection setup (see Watch.tsx).
+  const bezelSteel = polishedSteel.clone();
+  bezelSteel.name = 'bezelSteel';
+
   const brushedSteel = new THREE.MeshPhysicalMaterial({
     name: 'brushedSteel',
     color: '#c3c4c8',
@@ -120,6 +124,7 @@ export function createWatchMaterials() {
 
   return {
     polishedSteel,
+    bezelSteel,
     brushedSteel,
     handSteel,
     handShade,

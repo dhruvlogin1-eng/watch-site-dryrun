@@ -47,7 +47,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
   // behind the camera, so their facets always catch light.
   const env = useEnvironment({ files: HDRI_STUDIO });
   useLayoutEffect(() => {
-    for (const m of [materials.handSteel, materials.handShade]) {
+    for (const m of [materials.handSteel, materials.handShade, materials.goldAccent]) {
       m.envMap = env;
       m.envMapRotation.set(0, Math.PI * 0.75, 0);
       m.needsUpdate = true;
@@ -55,6 +55,12 @@ export function Watch({ mobile, ...props }: WatchProps) {
     // The dial sees the studio turned so the sunburst fan sweeps across it as
     // the watch turns, while the direct softbox reflection (which would turn
     // the black dial silver) stays just outside the hero's turning range.
+    // The polished bezel sees the studio turned so a strip light runs across
+    // its curved top: it reads as bright polished steel, not a dark ring.
+    materials.bezelSteel.envMap = env;
+    materials.bezelSteel.envMapRotation.set(0, Math.PI * 0.75, 0);
+    materials.bezelSteel.envMapIntensity = 0.9;
+    materials.bezelSteel.needsUpdate = true;
     materials.dial.envMap = env;
     materials.dial.envMapRotation.set(0, Math.PI * 2.05, 0);
     materials.dial.envMapIntensity = 0.7;
@@ -122,7 +128,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
         </group>
 
         <group name="bezel">
-          <mesh geometry={geo.bezel} material={materials.polishedSteel} />
+          <mesh geometry={geo.bezel} material={materials.bezelSteel} />
         </group>
 
         <Crystal mobile={mobile} />
@@ -130,13 +136,15 @@ export function Watch({ mobile, ...props }: WatchProps) {
         <group name="dial">
           <mesh name="dialPlate" geometry={geo.dial} material={materials.dial} />
           <mesh name="dialPrint" geometry={geo.print} renderOrder={1}>
+            {/* Opaque cut-out (alpha to coverage) rather than transparent, so
+                it is included in the crystal's refraction buffer. */}
             <meshStandardMaterial
               map={printTexture}
               color="#ebe5d8"
               roughness={0.7}
               metalness={0}
-              transparent
-              depthWrite={false}
+              alphaTest={0.02}
+              alphaToCoverage
               polygonOffset
               polygonOffsetFactor={-2}
             />

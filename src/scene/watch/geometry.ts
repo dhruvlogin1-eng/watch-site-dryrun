@@ -325,7 +325,7 @@ export function markerMatrices(): THREE.Matrix4[] {
  * one bright side and one darker side. Base at z = 0.
  */
 export function dauphineGeometry(length: number, halfWidth: number, tail: number, ridge = 0.32) {
-  const e = 0.1; // edge thickness
+  const e = 0.0; // facets run down to the edge
   const a = length * 0.13; // widest point
   const T = [0, length, e];
   const WL = [-halfWidth, a, e];
@@ -333,33 +333,48 @@ export function dauphineGeometry(length: number, halfWidth: number, tail: number
   const B = [0, -tail, e];
   const R = [0, a, e + ridge];
   const bottom = (p: number[]) => [p[0], p[1], 0];
-  const lit: number[][] = [T, WL, R, B, R, WL, T, WR, B, T, B, WL];
+  // No side walls: at 0.1 mm they are only ever seen edge-on, where they
+  // rasterise as a broken dashed line. The facets meet the flat underside.
+  const lit: number[][] = [T, WL, R, B, R, WL, bottom(T), bottom(WR), bottom(B), bottom(T), bottom(B), bottom(WL)];
   const shaded: number[][] = [T, R, WR, B, WR, R];
-  const outline = [T, WL, B, WR, T];
-  for (let i = 0; i < 4; i++) {
-    const P = outline[i];
-    const Q = outline[i + 1];
-    lit.push(bottom(P), bottom(Q), Q, bottom(P), Q, P);
-  }
   return facetedGeometry(lit, shaded);
 }
 
-/** Faceted gold seconds needle with a round counterweight and hub. Base at z = 0. */
+/**
+ * Seconds hand: one flat, solid needle that tapers to a fine tip, with its
+ * tail running into a round counterweight and a hub. Flat polished top so it
+ * reads as a continuous line of gold. Base at z = 0.
+ */
 export function secondsHandGeometry() {
-  const needle = dauphineGeometry(15.8, 0.22, 4.2, 0.12);
-  needle.clearGroups();
-  const weight = new THREE.CylinderGeometry(0.85, 0.85, 0.16, 48);
-  weight.rotateX(Math.PI / 2);
-  weight.translate(0, -3.4, 0.08);
-  const hub = new THREE.CylinderGeometry(0.55, 0.55, 0.32, 32);
-  hub.rotateX(Math.PI / 2);
-  hub.translate(0, 0, 0.16);
-  const parts = [weight, hub].map((g) => {
+  const tipY = 15.8;
+  const tailY = -3.3;
+  const s = new THREE.Shape();
+  s.moveTo(0, tipY);
+  s.lineTo(0.13, tipY - 0.6);
+  s.lineTo(0.2, 0);
+  s.lineTo(0.26, tailY);
+  s.lineTo(-0.26, tailY);
+  s.lineTo(-0.2, 0);
+  s.lineTo(-0.13, tipY - 0.6);
+  s.lineTo(0, tipY);
+  const disc = (y: number, r: number) => {
+    const c = new THREE.Shape();
+    c.absarc(0, y, r, 0, Math.PI * 2, false);
+    return c;
+  };
+  const opts = { depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1, curveSegments: 40 };
+  const parts = [
+    new THREE.ExtrudeGeometry(s, opts),
+    new THREE.ExtrudeGeometry(disc(tailY, 0.82), opts),
+    new THREE.ExtrudeGeometry(disc(0, 0.55), { ...opts, depth: 0.2 }),
+  ].map((g) => {
+    g.translate(0, 0, 0.03);
     const n = g.toNonIndexed();
     n.deleteAttribute('uv');
+    n.clearGroups();
     return n;
   });
-  const merged = mergeGeometries([needle, ...parts])!;
+  const merged = mergeGeometries(parts)!;
   merged.computeVertexNormals();
   return merged;
 }

@@ -40,14 +40,16 @@ export function Crystal({ mobile }: { mobile: boolean }) {
             depthWrite={false}
           />
         ) : (
+          // transmissionSampler: refract through three's own transmission
+          // buffer, which is full resolution and multisampled, so thin parts
+          // under the glass (the seconds needle) stay crisp and unbroken.
           <MeshTransmissionMaterial
-            samples={6}
-            resolution={768}
+            transmissionSampler
             transmission={1}
             thickness={0.9}
             roughness={0.03}
             ior={1.77}
-            chromaticAberration={0.015}
+            chromaticAberration={0}
             anisotropicBlur={0}
             distortion={0}
             envMap={env}
