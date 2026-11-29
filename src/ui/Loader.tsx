@@ -4,6 +4,7 @@ import gsap from 'gsap';
 import * as THREE from 'three';
 
 import { HDRI_STUDIO, HDRI_STUDIO_BYTES } from '../lib/assets';
+import { DEMO } from '../lib/debug';
 import { prefersReducedMotion } from '../lib/media';
 import { lockScroll } from '../scroll/scrollTo';
 import { openIntroGate, sceneReady } from '../story/config';
@@ -86,7 +87,8 @@ export function Loader() {
       lockScroll(false);
       setGone(true);
     };
-    if (reduced.current) {
+    // Demo: no loading screen in the recording; the intro starts at once.
+    if (reduced.current || DEMO) {
       openIntroGate();
       finish();
       return;
@@ -100,6 +102,9 @@ export function Loader() {
   }, [ready]);
 
   if (gone) return null;
+
+  // Demo: plain black until assets are ready, nothing for the camera to see.
+  if (DEMO) return <div ref={root} className="loader" aria-hidden="true" />;
 
   return (
     <div ref={root} className="loader" role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>

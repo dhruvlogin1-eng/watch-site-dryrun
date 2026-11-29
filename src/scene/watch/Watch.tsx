@@ -67,7 +67,8 @@ export function Watch({ lite, ...props }: WatchProps) {
     for (const m of [materials.braceletBrushed, materials.braceletPolished]) {
       m.envMap = env;
       registerEnv(m, 0, Math.PI * 0.75);
-      m.envMapIntensity = m === materials.braceletBrushed ? 0.55 : 0.75;
+      // Phones show the bracelet small: lighter steel so it reads as steel.
+      m.envMapIntensity = m === materials.braceletBrushed ? (lite ? 0.85 : 0.55) : lite ? 1.0 : 0.75;
       m.needsUpdate = true;
     }
     // The polished bezel sees the studio turned so a strip light runs across
@@ -81,7 +82,7 @@ export function Watch({ lite, ...props }: WatchProps) {
     materials.dial.envMapRotation.set(0, Math.PI * 2.05, 0);
     materials.dial.envMapIntensity = 0.7;
     materials.dial.needsUpdate = true;
-  }, [env, materials]);
+  }, [env, materials, lite]);
 
   const geo = useMemo(
     () => ({

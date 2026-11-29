@@ -934,3 +934,73 @@ html.is-loading body {
     white-space: nowrap;
   }
 }
+
+/* ---- Final pass ----------------------------------------------------------- */
+
+/* Desktop configurator: tighter rhythm, Reserve sits on the price line. */
+@media (min-width: 769px) {
+  .options {
+    margin-top: 1.9rem;
+  }
+
+  .option-group {
+    margin-bottom: 1.3rem;
+  }
+
+  .price-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2rem;
+    margin-top: 0.6rem;
+  }
+
+  .price-row .price,
+  .price-row .reserve-link {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Every section label sits on the same line, whether its headline takes
+     one line or two. */
+  .copy .headline {
+    min-height: 2.04em;
+  }
+}
+
+/* ---- Demo mode (?demo): no cursor, no scrollbars, no chrome -------------- */
+
+html.is-demo,
+html.is-demo * {
+  cursor: none !important;
+}
+
+html.is-demo {
+  scrollbar-width: none;
+}
+
+html.is-demo::-webkit-scrollbar,
+html.is-demo body::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-demo .scroll-cue {
+  display: none;
+}
+
+html.is-demo *:focus,
+html.is-demo *:focus-visible {
+  outline: none !important;
+}
+
+/* The page cannot be scrolled by hand during the demo (scripts still can).
+   Only on the root: overflow on body would break the sticky text frames. */
+html.is-demo {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.is-demo body {
+  touch-action: none;
+}

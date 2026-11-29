@@ -127,13 +127,14 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
       // exploded stack needs more room, and the close-up stays above the text.
       const conf = ease((s - CONFIGURE.start) / CONFIGURE.length);
       pose.sx = 0.5;
-      // The options need a taller band at the bottom.
-      pose.sy = 0.36 - 0.1 * conf;
+      // The options need a taller band at the bottom; the configured watch
+      // is framed tighter above it (the strap may run off the top edge).
+      pose.sy = 0.36 - 0.07 * conf;
       // Near profile the strap loop is far wider than the watch's face.
       const profile = THREE.MathUtils.smoothstep(Math.abs(pose.yaw), 1.0, 1.3);
       pose.dist *= (1.08 + 0.58 * anyExplode * (1 - pose.focus)) * (1 + 0.38 * profile);
       pose.dist = THREE.MathUtils.lerp(pose.dist, Math.max(pose.dist, 0.82), pose.focus);
-      pose.dist *= 1 + 0.32 * conf;
+      pose.dist *= 1 - 0.2 * conf;
     }
     const movement = tmp.groups?.movement;
     if (movement) movement.visible = anyExplode > 0.001 || pose.focus > 0.001;
@@ -191,7 +192,10 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     // Hold the dark a beat, then light rises while it travels across.
     const exposure = reduced ? 1 : THREE.MathUtils.smootherstep(intro, 0.12, 0.7);
     const sweep = reduced ? 1 : power3Out(clamp01((intro - 0.12) / 0.85));
-    gl.toneMappingExposure = exposure;
+    // Phones: a touch more light while configuring, so the watch reads
+    // bright above the options.
+    const configExposure = mobile ? 1 + 0.22 * ease((s - CONFIGURE.start) / CONFIGURE.length) : 1;
+    gl.toneMappingExposure = exposure * configExposure;
     const sweepOffset = (1 - sweep) * -Math.PI * 0.7;
     applyEnvSweep(sweepOffset);
     // Entering the configurator the studio turns with the camera, early in

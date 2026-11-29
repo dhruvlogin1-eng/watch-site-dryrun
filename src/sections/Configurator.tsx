@@ -57,25 +57,27 @@ export function Configurator() {
         ))}
       </form>
 
-      <div className="price">
-        <p className="label price__label" id={`${id}-price`}>
-          Price
-        </p>
-        <p className="display price__value" aria-live="polite" aria-atomic="true" aria-describedby={`${id}-price`}>
-          <span className="visually-hidden">Price </span>
-          {formatPrice(price)}
-        </p>
+      <div className="price-row">
+        <div className="price">
+          <p className="label price__label" id={`${id}-price`}>
+            Price
+          </p>
+          <p className="display price__value" aria-live="polite" aria-atomic="true" aria-describedby={`${id}-price`}>
+            <span className="visually-hidden">Price </span>
+            {formatPrice(price)}
+          </p>
+        </div>
+        <a
+          className="label reserve-link"
+          href="#s7-reserve"
+          onClick={(e) => {
+            e.preventDefault();
+            scrollToSection('s7-reserve');
+          }}
+        >
+          Reserve
+        </a>
       </div>
-      <a
-        className="label reserve-link"
-        href="#s7-reserve"
-        onClick={(e) => {
-          e.preventDefault();
-          scrollToSection('s7-reserve');
-        }}
-      >
-        Reserve
-      </a>
     </div>
   );
 }

@@ -14,6 +14,8 @@ export const setLenis = (l: Lenis | null) => {
   if (l && document.documentElement.classList.contains('is-loading')) l.stop();
 };
 
+export const getLenis = () => lenis;
+
 /** Hold scrolling while the loading screen is up. */
 export const lockScroll = (locked: boolean) => {
   if (locked) lenis?.stop();
