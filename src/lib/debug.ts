@@ -2,6 +2,7 @@
  * Screenshot hooks for visual verification. Only active when the URL asks:
  *   ?time=10:08:37  freezes the hands at that time
  *   ?yaw=-0.3       freezes the watch's turn at that angle (radians)
+ *   ?movement       TEMPORARY: hides the dial and hands to show the movement
  * Normal visitors never pass these, so the site behaves as usual.
  */
 const params =
@@ -18,3 +19,6 @@ export const FROZEN_TIME = parseTime(params.get('time'));
 
 const yaw = params.get('yaw');
 export const FROZEN_YAW = yaw === null || Number.isNaN(Number(yaw)) ? null : Number(yaw);
+
+/** Temporary: show the movement with the dial and hands hidden. */
+export const SHOW_MOVEMENT = params.has('movement');

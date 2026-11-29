@@ -21,12 +21,13 @@ import {
   lugsGeometry,
   markerGeometry,
   markerMatrices,
-  plateGeometry,
   stitchGeometry,
   stitchMatrices,
   strapGeometry,
 } from './geometry';
 import { HDRI_STUDIO } from '../../lib/assets';
+import { SHOW_MOVEMENT } from '../../lib/debug';
+import { Movement } from './movement/Movement';
 import { createWatchMaterials } from './materials';
 import { dialPrintTexture } from './textures';
 
@@ -79,9 +80,6 @@ export function Watch({ mobile, ...props }: WatchProps) {
       print: new THREE.PlaneGeometry(DIAL_R * 2, DIAL_R * 2).translate(0, 0, DIAL_Z + 0.02),
       marker: markerGeometry(1.0, 2.9),
       caseBack: caseBackGeometry(),
-      plate: plateGeometry(15.6, 2.2),
-      bridge: plateGeometry(7.2, 0.8),
-      balance: new THREE.TorusGeometry(3.1, 0.22, 12, 64),
       strap: strapGeometry(),
       stitch: stitchGeometry(),
       keeper: keeperGeometryAndMatrix(),
@@ -133,7 +131,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
 
         <Crystal mobile={mobile} />
 
-        <group name="dial">
+        <group name="dial" visible={!SHOW_MOVEMENT}>
           <mesh name="dialPlate" geometry={geo.dial} material={materials.dial} />
           <mesh name="dialPrint" geometry={geo.print} renderOrder={1}>
             {/* Opaque cut-out (alpha to coverage) rather than transparent, so
@@ -156,13 +154,12 @@ export function Watch({ mobile, ...props }: WatchProps) {
           />
         </group>
 
-        <Hands materials={materials} />
-
-        <group name="movement">
-          <mesh name="mainPlate" geometry={geo.plate} material={materials.movementPlate} position-z={-2.3} />
-          <mesh name="bridge" geometry={geo.bridge} material={materials.movementPlate} position={[-5, -4, -0.9]} />
-          <mesh name="balanceWheel" geometry={geo.balance} material={materials.goldAccent} position={[6, -5, -1.0]} />
+        <group visible={!SHOW_MOVEMENT}>
+          <Hands materials={materials} />
         </group>
+
+        {/* Hidden behind the dial until the exploded view and close-up. */}
+        <Movement visible={SHOW_MOVEMENT} />
 
         <group name="caseBack">
           <mesh geometry={geo.caseBack} material={materials.brushedSteel} />

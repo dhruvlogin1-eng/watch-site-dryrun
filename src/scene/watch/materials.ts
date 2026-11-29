@@ -85,14 +85,6 @@ export function createWatchMaterials() {
     roughness: 0.45,
   });
 
-  const movementPlate = new THREE.MeshPhysicalMaterial({
-    name: 'movementPlate',
-    color: '#bdbec2',
-    metalness: 1,
-    roughness: 0.3,
-    clearcoat: 0.3,
-  });
-
   const leather = new THREE.MeshPhysicalMaterial({
     name: 'leatherBrown',
     color: '#3f2617',
@@ -131,7 +123,6 @@ export function createWatchMaterials() {
     goldAccent,
     dial,
     flange,
-    movementPlate,
     leather,
     edgePaint,
     stitch,

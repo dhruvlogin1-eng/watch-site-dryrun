@@ -386,14 +386,6 @@ export function hubGeometry(radius: number, height: number) {
   return g;
 }
 
-/* ------------------------------------------------------------ movement -- */
-
-export function plateGeometry(radius: number, height: number) {
-  const g = new THREE.CylinderGeometry(radius, radius, height, 96);
-  g.rotateX(Math.PI / 2);
-  return g;
-}
-
 /* --------------------------------------------------------------- strap -- */
 
 /*

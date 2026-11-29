@@ -1,0 +1,469 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEnvironment } from '@react-three/drei';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+import { HDRI_STUDIO } from '../../../lib/assets';
+import {
+  balanceShape,
+  bandShape,
+  discShape,
+  escapeWheelShape,
+  gearShape,
+  palletForkShapes,
+  screwHalves,
+} from './shapes';
+import { cotesRoughnessMap, perlageAnisotropyMap } from './textures';
+
+/*
+ * A hand-wound movement, 30.4 mm across, built from code. Millimetres, with
+ * the decorated side facing the dial (+Z) so the close-up can look straight
+ * at it.
+ *
+ * Gear train (wheel teeth / next pinion leaves):
+ *   barrel 72 -> centre pinion 9      barrel turns once in 8 h
+ *   centre 48 -> third pinion 8       centre wheel: 1 turn per hour
+ *   third 60  -> fourth pinion 6      third wheel: 6 turns per hour
+ *   fourth 60 -> escape pinion 6      fourth wheel: 1 turn per minute
+ *   escape wheel, 15 teeth            10 turns per minute
+ * Balance: 2.5 Hz (18,000 beats per hour); one escape tooth per oscillation.
+ */
+
+const BALANCE_HZ = 2.5;
+const BALANCE_AMPLITUDE = THREE.MathUtils.degToRad(218);
+
+// Layers (bottom z, mm). Wheels that overlap in plan sit on different layers.
+const PLATE_TOP = -2.4;
+const L1 = -2.3;
+const L2 = -1.95;
+const L3 = -1.6;
+const L4 = -1.25;
+const WHEEL_T = 0.25;
+const BRIDGE_BOTTOM = -0.85;
+const BRIDGE_T = 0.8;
+const BRIDGE_TOP = BRIDGE_BOTTOM + BRIDGE_T;
+
+const v2 = (x: number, y: number) => new THREE.Vector2(x, y);
+const fromAngle = (p: THREE.Vector2, dist: number, deg: number) =>
+  p.clone().add(v2(Math.cos(THREE.MathUtils.degToRad(deg)) * dist, Math.sin(THREE.MathUtils.degToRad(deg)) * dist));
+const centreDistance = (m: number, z1: number, z2: number) => (m * (z1 + z2)) / 2;
+
+// Pivot positions, solved from the meshing centre distances.
+const CENTRE = v2(0, 0);
+const BARREL = fromAngle(CENTRE, centreDistance(0.18, 72, 9), 135);
+const THIRD = fromAngle(CENTRE, centreDistance(0.2, 48, 8), -30);
+const FOURTH = fromAngle(THIRD, centreDistance(0.15, 60, 6), -100);
+const ESCAPE = fromAngle(FOURTH, centreDistance(0.15, 60, 6), 190);
+const BALANCE = v2(-9, -5);
+const towardBalance = BALANCE.clone().sub(ESCAPE).normalize();
+const FORK = ESCAPE.clone().addScaledVector(towardBalance, 2.9);
+const FORK_ANGLE = Math.atan2(BALANCE.y - FORK.y, BALANCE.x - FORK.x);
+
+const angleTo = (from: THREE.Vector2, to: THREE.Vector2) => Math.atan2(to.y - from.y, to.x - from.x);
+
+function extrude(shape: THREE.Shape | THREE.Shape[], depth: number, bevel = 0.03, curveSegments = 6) {
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - bevel * 2,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+    curveSegments,
+  });
+  g.translate(0, 0, bevel);
+  return g;
+}
+
+function plain(g: THREE.BufferGeometry) {
+  const n = g.index ? g.toNonIndexed() : g;
+  n.clearGroups();
+  if (!n.getAttribute('uv')) {
+    n.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2));
+  }
+  return n;
+}
+
+function axle(z0: number, z1: number, r = 0.28) {
+  const g = new THREE.CylinderGeometry(r, r, z1 - z0, 16);
+  g.rotateX(Math.PI / 2);
+  g.translate(0, 0, (z0 + z1) / 2);
+  return g;
+}
+
+type ArborSpec = {
+  wheel: THREE.Shape;
+  wheelZ: number;
+  /** Rotation baked into the wheel so a tooth faces the next pinion at rest. */
+  wheelPhase: number;
+  pinion?: { teeth: number; module: number; z0: number; z1: number; phase: number };
+};
+
+const GILT = new THREE.Color('#c8a96a');
+const STEEL = new THREE.Color('#d0d1d5');
+
+function tint(g: THREE.BufferGeometry, color: THREE.Color) {
+  const n = g.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.set([color.r, color.g, color.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+/**
+ * One arbor: gilt wheel plus steel pinion and axle, told apart by vertex
+ * colour so the whole arbor is a single draw call.
+ */
+function arborGeometry({ wheel, wheelZ, wheelPhase, pinion }: ArborSpec) {
+  const w = extrude(wheel, WHEEL_T, 0.03, 4);
+  w.rotateZ(wheelPhase);
+  w.translate(0, 0, wheelZ);
+  const steel: THREE.BufferGeometry[] = [axle(PLATE_TOP, BRIDGE_BOTTOM)];
+  if (pinion) {
+    const p = extrude(gearShape({ teeth: pinion.teeth, module: pinion.module, pinion: true }), pinion.z1 - pinion.z0, 0.02, 3);
+    p.rotateZ(pinion.phase);
+    p.translate(0, 0, pinion.z0);
+    steel.push(p);
+  }
+  return mergeGeometries([tint(plain(w), GILT), ...steel.map((g) => tint(plain(g), STEEL))])!;
+}
+
+/** Bake phases so each wheel tooth sits in the next pinion's gap at rest. */
+function toothToward(from: THREE.Vector2, to: THREE.Vector2) {
+  return angleTo(from, to);
+}
+function gapToward(from: THREE.Vector2, to: THREE.Vector2, teeth: number) {
+  return angleTo(from, to) - Math.PI / teeth;
+}
+
+function buildGeometry() {
+  // Arbors.
+  const barrel = arborGeometry({
+    wheel: gearShape({ teeth: 72, module: 0.18, spokes: 0 }),
+    wheelZ: L1,
+    wheelPhase: toothToward(BARREL, CENTRE),
+  });
+  const centre = arborGeometry({
+    wheel: gearShape({ teeth: 48, module: 0.2, spokes: 4, hubRadius: 0.7 }),
+    wheelZ: L2,
+    wheelPhase: toothToward(CENTRE, THIRD),
+    pinion: { teeth: 9, module: 0.18, z0: L1 - 0.05, z1: L1 + WHEEL_T + 0.05, phase: gapToward(CENTRE, BARREL, 9) },
+  });
+  const third = arborGeometry({
+    wheel: gearShape({ teeth: 60, module: 0.15, spokes: 5, hubRadius: 0.6 }),
+    wheelZ: L3,
+    wheelPhase: toothToward(THIRD, FOURTH),
+    pinion: { teeth: 8, module: 0.2, z0: L2 - 0.05, z1: L2 + WHEEL_T + 0.05, phase: gapToward(THIRD, CENTRE, 8) },
+  });
+  const fourth = arborGeometry({
+    wheel: gearShape({ teeth: 60, module: 0.15, spokes: 5, hubRadius: 0.6 }),
+    wheelZ: L4,
+    wheelPhase: toothToward(FOURTH, ESCAPE),
+    pinion: { teeth: 6, module: 0.15, z0: L3 - 0.05, z1: L3 + WHEEL_T + 0.05, phase: gapToward(FOURTH, THIRD, 6) },
+  });
+  const escape = arborGeometry({
+    wheel: escapeWheelShape(),
+    wheelZ: L3,
+    wheelPhase: 0,
+    pinion: { teeth: 6, module: 0.15, z0: L4 - 0.05, z1: L4 + WHEEL_T + 0.05, phase: gapToward(ESCAPE, FOURTH, 6) },
+  });
+
+  // Main plate: a disc with a bevelled edge. Perlage on top.
+  const plate = extrude(discShape(0, 0, 15.2), 1.2, 0.15, 96);
+  plate.translate(0, 0, PLATE_TOP - 1.2);
+
+  // Bridges: train bridge over the going train and pallets, barrel bridge,
+  // balance cock. One geometry; group 0 = tops (Côtes de Genève), group 1 =
+  // polished bevels and flanks.
+  const bridgeShapes = [
+    bandShape([CENTRE, THIRD, FOURTH, ESCAPE, FORK], 1.25),
+    bandShape([THIRD, v2(11.6, -6.6)], 1.5),
+    bandShape([BARREL, v2(-11.6, 8.2)], 1.7),
+    discShape(BARREL.x, BARREL.y, 4.2),
+    bandShape([v2(-13.9, -8.6), BALANCE], 1.1),
+    discShape(BALANCE.x, BALANCE.y, 1.35),
+  ];
+  const bridges = new THREE.ExtrudeGeometry(bridgeShapes, {
+    depth: BRIDGE_T - 0.36,
+    bevelEnabled: true,
+    bevelThickness: 0.18,
+    bevelSize: 0.18,
+    bevelSegments: 1,
+    curveSegments: 24,
+  });
+  bridges.translate(0, 0, BRIDGE_BOTTOM + 0.18);
+
+  // Balance wheel and roller.
+  const balance = mergeGeometries([
+    plain(extrude(balanceShape(), 0.3, 0.05, 64)),
+    plain(axle(-0.25, 0.65, 0.22)),
+    plain((() => {
+      const roller = extrude(discShape(0, 0, 0.85), 0.2, 0.03, 24);
+      roller.translate(0, 0, -0.3);
+      return roller;
+    })()),
+  ])!;
+
+  // Pallet fork, in its own frame (lever along +X toward the balance).
+  const forkLength = BALANCE.distanceTo(FORK) - 0.75;
+  const fork = extrude(palletForkShapes(forkLength), 0.2, 0.03, 6);
+
+  // Jewels and screws (instanced).
+  const jewel = new THREE.SphereGeometry(0.5, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  jewel.rotateX(Math.PI / 2);
+  jewel.scale(1, 1, 0.45);
+  const screw = mergeGeometries(screwHalves().map((h) => plain(extrude(h, 0.3, 0.07, 16))))!;
+  screw.computeVertexNormals();
+
+  return { barrel, centre, third, fourth, escape, plate, bridges, balance, fork, forkLength, jewel, screw };
+}
+
+const JEWELS: [number, number][] = [
+  [CENTRE.x, CENTRE.y],
+  [THIRD.x, THIRD.y],
+  [FOURTH.x, FOURTH.y],
+  [ESCAPE.x, ESCAPE.y],
+  [FORK.x, FORK.y],
+  [BALANCE.x, BALANCE.y],
+];
+
+const SCREWS: [number, number, number][] = [
+  [11.0, -6.25, 0.4],
+  [-11.0, 7.85, 1.3],
+  [BARREL.x - 2.6, BARREL.y - 2.4, 2.2],
+  [BARREL.x + 2.9, BARREL.y + 1.6, 0.9],
+  [-13.2, -8.2, 2.7],
+  [(CENTRE.x + THIRD.x) / 2, (CENTRE.y + THIRD.y) / 2, 1.8],
+  [(FOURTH.x + ESCAPE.x) / 2, (FOURTH.y + ESCAPE.y) / 2 + 0.1, 0.2],
+];
+
+/** Hairspring: a flat Archimedean spiral, rebuilt each frame as it breathes. */
+const SPRING = { r0: 0.75, r1: 2.9, turns: 9, points: 520, width: 0.09 };
+
+function createMaterials() {
+  const anisotropyMap = perlageAnisotropyMap();
+  anisotropyMap.repeat.set(1 / 7.2, 1 / 7.2); // 0.9 mm spots
+  const cotes = cotesRoughnessMap();
+  cotes.repeat.set(1 / 2.4, 1);
+  cotes.rotation = Math.PI / 5;
+
+  return {
+    plate: new THREE.MeshPhysicalMaterial({
+      name: 'platePerlage',
+      color: '#a9aaae',
+      metalness: 1,
+      roughness: 0.42,
+      anisotropy: 0.35,
+      anisotropyMap,
+      envMapIntensity: 0.7, // a step darker than the bridges, so they read on top
+    }),
+    bridgeTop: new THREE.MeshPhysicalMaterial({
+      name: 'bridgeCotes',
+      color: '#d4d5d9',
+      metalness: 1,
+      roughness: 1,
+      roughnessMap: cotes,
+      anisotropy: 0.6,
+      anisotropyRotation: Math.PI / 5,
+      clearcoat: 0.25,
+    }),
+    polished: new THREE.MeshPhysicalMaterial({
+      name: 'movementPolished',
+      color: '#dcdde1',
+      metalness: 1,
+      roughness: 0.12,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.04,
+    }),
+    gilt: new THREE.MeshPhysicalMaterial({
+      name: 'giltWheel',
+      color: '#c8a96a',
+      metalness: 1,
+      roughness: 0.24,
+      clearcoat: 0.4,
+    }),
+    // Wheels and pinions: colour comes from the vertices (gilt or steel).
+    arbor: new THREE.MeshPhysicalMaterial({
+      name: 'arbor',
+      color: '#ffffff',
+      vertexColors: true,
+      metalness: 1,
+      roughness: 0.22,
+      clearcoat: 0.4,
+    }),
+    ruby: new THREE.MeshPhysicalMaterial({
+      name: 'ruby',
+      color: '#8e0f1f',
+      metalness: 0,
+      roughness: 0.06,
+      clearcoat: 1,
+      clearcoatRoughness: 0.02,
+      ior: 1.77,
+      specularIntensity: 1,
+    }),
+    // Heat-blued screws, kept very dark so they read as near-black steel
+    // with a cold sheen rather than as a blue colour.
+    blued: new THREE.MeshPhysicalMaterial({
+      name: 'bluedScrew',
+      color: '#1d2639',
+      metalness: 1,
+      roughness: 0.2,
+      clearcoat: 0.8,
+    }),
+    hairspring: new THREE.MeshPhysicalMaterial({
+      name: 'hairspring',
+      color: '#cfd0d4',
+      metalness: 1,
+      roughness: 0.25,
+      side: THREE.DoubleSide,
+    }),
+  };
+}
+
+export function Movement(props: { visible?: boolean }) {
+  const geo = useMemo(() => buildGeometry(), []);
+  const materials = useMemo(() => createMaterials(), []);
+
+  // Like the hands, the movement sees the studio turned so a softbox sits
+  // behind the camera: metals read as metal in close-up.
+  const env = useEnvironment({ files: HDRI_STUDIO });
+  useLayoutEffect(() => {
+    for (const m of Object.values(materials)) {
+      m.envMap = env;
+      m.envMapRotation.set(0, Math.PI * 0.75, 0);
+      m.needsUpdate = true;
+    }
+  }, [env, materials]);
+
+  const jewels = useRef<THREE.InstancedMesh>(null);
+  const screws = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    JEWELS.forEach(([x, y], i) => {
+      jewels.current!.setMatrixAt(i, m.makeTranslation(x, y, BRIDGE_TOP - 0.02));
+    });
+    jewels.current!.instanceMatrix.needsUpdate = true;
+    jewels.current!.computeBoundingSphere();
+    SCREWS.forEach(([x, y, rot], i) => {
+      m.makeRotationZ(rot).setPosition(x, y, BRIDGE_TOP - 0.02);
+      screws.current!.setMatrixAt(i, m);
+    });
+    screws.current!.instanceMatrix.needsUpdate = true;
+    screws.current!.computeBoundingSphere();
+  }, []);
+
+  // Hairspring ribbon.
+  const spring = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const n = SPRING.points;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 2 * 3), 3));
+    const normals = new Float32Array(n * 2 * 3);
+    for (let i = 0; i < n * 2; i++) normals[i * 3 + 2] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    const index: number[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    }
+    g.setIndex(index);
+    return g;
+  }, []);
+
+  const refs = {
+    barrel: useRef<THREE.Mesh>(null),
+    centre: useRef<THREE.Mesh>(null),
+    third: useRef<THREE.Mesh>(null),
+    fourth: useRef<THREE.Mesh>(null),
+    escape: useRef<THREE.Mesh>(null),
+    balance: useRef<THREE.Mesh>(null),
+    fork: useRef<THREE.Mesh>(null),
+  };
+  const group = useRef<THREE.Group>(null);
+
+  const updateSpring = (theta: number) => {
+    const pos = spring.attributes.position as THREE.BufferAttribute;
+    const { r0, r1, turns, points, width } = SPRING;
+    for (let i = 0; i < points; i++) {
+      const s = i / (points - 1);
+      const r = r0 + (r1 - r0) * s;
+      // The inner end turns with the balance, the outer end is pinned.
+      const a = s * turns * Math.PI * 2 + theta * (1 - s);
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      pos.setXYZ(i * 2, c * (r - width / 2), sn * (r - width / 2), 0);
+      pos.setXYZ(i * 2 + 1, c * (r + width / 2), sn * (r + width / 2), 0);
+    }
+    pos.needsUpdate = true;
+    spring.computeBoundingSphere();
+  };
+
+  useFrame(({ clock }) => {
+    if (!group.current?.visible) return;
+    const t = clock.getElapsedTime();
+    const beatsF = t * BALANCE_HZ * 2;
+    const beats = Math.floor(beatsF);
+    const frac = beatsF - beats;
+    // Each beat releases the escape wheel by half a tooth, quickly, then it locks.
+    const step = 1 - (1 - Math.min(frac / 0.14, 1)) ** 3;
+    const escape = -((beats + step) * Math.PI * 2) / 15 / 2;
+    // Up the train: each arbor turns the opposite way at the gear ratio.
+    const fourth = -escape * (6 / 60);
+    const third = -fourth * (6 / 60);
+    const centre = -third * (8 / 48);
+    const barrel = -centre * (9 / 72);
+    refs.escape.current!.rotation.z = escape;
+    refs.fourth.current!.rotation.z = fourth;
+    refs.third.current!.rotation.z = third;
+    refs.centre.current!.rotation.z = centre;
+    refs.barrel.current!.rotation.z = barrel;
+
+    const theta = BALANCE_AMPLITUDE * Math.sin(Math.PI * 2 * BALANCE_HZ * t);
+    refs.balance.current!.rotation.z = theta;
+    updateSpring(theta);
+
+    // The fork flicks from one banking pin to the other at each beat.
+    const from = beats % 2 === 0 ? -1 : 1;
+    const side = from + (-from - from) * step;
+    refs.fork.current!.rotation.z = FORK_ANGLE + side * 0.14;
+  });
+
+  useLayoutEffect(() => updateSpring(0), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+
+  return (
+    <group name="movement" ref={group} visible={props.visible ?? true}>
+      <mesh name="mainPlate" geometry={geo.plate} material={[materials.plate, materials.polished]} />
+      <mesh name="bridges" geometry={geo.bridges} material={[materials.bridgeTop, materials.polished]} />
+
+      <group position={[BARREL.x, BARREL.y, 0]}>
+        <mesh name="barrel" ref={refs.barrel} geometry={geo.barrel} material={materials.arbor} />
+      </group>
+      <mesh name="centreWheel" ref={refs.centre} geometry={geo.centre} material={materials.arbor} position={[CENTRE.x, CENTRE.y, 0]} />
+      <mesh name="thirdWheel" ref={refs.third} geometry={geo.third} material={materials.arbor} position={[THIRD.x, THIRD.y, 0]} />
+      <mesh name="fourthWheel" ref={refs.fourth} geometry={geo.fourth} material={materials.arbor} position={[FOURTH.x, FOURTH.y, 0]} />
+      <mesh name="escapeWheel" ref={refs.escape} geometry={geo.escape} material={materials.arbor} position={[ESCAPE.x, ESCAPE.y, 0]} />
+      <mesh
+        name="palletFork"
+        ref={refs.fork}
+        geometry={geo.fork}
+        material={materials.polished}
+        position={[FORK.x, FORK.y, L3]}
+        rotation-z={FORK_ANGLE}
+      />
+
+      <group position={[BALANCE.x, BALANCE.y, L4 + 0.05]}>
+        <mesh name="balanceWheel" ref={refs.balance} geometry={geo.balance} material={materials.gilt} />
+        <mesh
+          name="hairspring"
+          geometry={spring}
+          material={materials.hairspring}
+          position-z={0.31}
+          frustumCulled={false}
+        />
+      </group>
+
+      <instancedMesh name="jewels" ref={jewels} args={[geo.jewel, materials.ruby, JEWELS.length]} />
+      <instancedMesh name="screws" ref={screws} args={[geo.screw, materials.blued, SCREWS.length]} />
+    </group>
+  );
+}
