@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ThreeElements } from '@react-three/fiber';
+import { useEnvironment } from '@react-three/drei';
 import * as THREE from 'three';
 
 import { Crystal } from './Crystal';
@@ -8,15 +9,16 @@ import {
   CASE_MID_Z,
   DIAL_R,
   DIAL_Z,
-  LUG_X,
   bezelGeometry,
+  buckleGeometries,
   caseBackGeometry,
   caseMiddleGeometry,
   crownGeometry,
   crownTubeGeometry,
   dialGeometry,
   flangeGeometry,
-  lugGeometry,
+  keeperGeometryAndMatrix,
+  lugsGeometry,
   markerGeometry,
   markerMatrices,
   plateGeometry,
@@ -24,6 +26,7 @@ import {
   stitchMatrices,
   strapGeometry,
 } from './geometry';
+import { HDRI_STUDIO } from '../../lib/assets';
 import { createWatchMaterials } from './materials';
 import { dialPrintTexture } from './textures';
 
@@ -40,46 +43,55 @@ type WatchProps = ThreeElements['group'] & { mobile: boolean };
 export function Watch({ mobile, ...props }: WatchProps) {
   const materials = useMemo(() => createWatchMaterials(), []);
 
+  // Reflector card: hands and markers see the studio turned so a softbox sits
+  // behind the camera, so their facets always catch light.
+  const env = useEnvironment({ files: HDRI_STUDIO });
+  useLayoutEffect(() => {
+    for (const m of [materials.handSteel, materials.handShade]) {
+      m.envMap = env;
+      m.envMapRotation.set(0, Math.PI * 0.75, 0);
+      m.needsUpdate = true;
+    }
+    // The dial sees the studio turned so the sunburst fan sweeps across it as
+    // the watch turns, while the direct softbox reflection (which would turn
+    // the black dial silver) stays just outside the hero's turning range.
+    materials.dial.envMap = env;
+    materials.dial.envMapRotation.set(0, Math.PI * 2.05, 0);
+    materials.dial.envMapIntensity = 0.7;
+    materials.dial.needsUpdate = true;
+  }, [env, materials]);
+
   const geo = useMemo(
     () => ({
       caseMiddle: caseMiddleGeometry(),
       flange: flangeGeometry(),
-      lug: lugGeometry(),
+      lugs: lugsGeometry(),
       crown: crownGeometry(),
       crownTube: crownTubeGeometry(),
       bezel: bezelGeometry(),
       dial: dialGeometry(),
       print: new THREE.PlaneGeometry(DIAL_R * 2, DIAL_R * 2).translate(0, 0, DIAL_Z + 0.02),
-      marker: markerGeometry(0.95, 2.8),
+      marker: markerGeometry(1.0, 2.9),
       caseBack: caseBackGeometry(),
       plate: plateGeometry(15.6, 2.2),
       bridge: plateGeometry(7.2, 0.8),
       balance: new THREE.TorusGeometry(3.1, 0.22, 12, 64),
       strap: strapGeometry(),
       stitch: stitchGeometry(),
+      keeper: keeperGeometryAndMatrix(),
+      buckle: buckleGeometries(),
     }),
     [],
   );
 
   const printTexture = useMemo(() => dialPrintTexture(DIAL_R), []);
 
-  const lugs = useRef<THREE.InstancedMesh>(null);
   const markers = useRef<THREE.InstancedMesh>(null);
   const stitches = useRef<THREE.InstancedMesh>(null);
   const markerMats = useMemo(() => markerMatrices(), []);
   const stitchMats = useMemo(() => stitchMatrices(), []);
 
   useLayoutEffect(() => {
-    const m = new THREE.Matrix4();
-    const turn = new THREE.Matrix4().makeRotationZ(Math.PI);
-    if (lugs.current) {
-      [-LUG_X, LUG_X].forEach((x, i) => {
-        lugs.current!.setMatrixAt(i, m.makeTranslation(x, 0, 0));
-        lugs.current!.setMatrixAt(i + 2, m.makeTranslation(x, 0, 0).premultiply(turn));
-      });
-      lugs.current.instanceMatrix.needsUpdate = true;
-      lugs.current.computeBoundingSphere();
-    }
     if (markers.current) {
       markerMats.forEach((mat, i) => markers.current!.setMatrixAt(i, mat));
       markers.current.instanceMatrix.needsUpdate = true;
@@ -98,10 +110,10 @@ export function Watch({ mobile, ...props }: WatchProps) {
         <group name="case">
           <mesh name="caseMiddle" geometry={geo.caseMiddle} material={materials.brushedSteel} />
           <mesh name="flange" geometry={geo.flange} material={materials.flange} />
-          <instancedMesh
+          <mesh
             name="lugs"
-            ref={lugs}
-            args={[geo.lug, materials.brushedSteel, 4]}
+            geometry={geo.lugs}
+            material={[materials.polishedSteel, materials.brushedSteel]}
           />
           <group name="crown" position={[0, 0, CASE_MID_Z]}>
             <mesh geometry={geo.crownTube} material={materials.polishedSteel} position-x={20.4} />
@@ -132,7 +144,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
           <instancedMesh
             name="markers"
             ref={markers}
-            args={[geo.marker, materials.handSteel, markerMats.length]}
+            args={[geo.marker, [materials.handSteel, materials.handShade], markerMats.length]}
           />
         </group>
 
@@ -149,7 +161,32 @@ export function Watch({ mobile, ...props }: WatchProps) {
         </group>
 
         <group name="strap">
-          <mesh name="leather" geometry={geo.strap} material={materials.leather} />
+          <mesh
+            name="leather"
+            geometry={geo.strap}
+            material={[materials.leather, materials.edgePaint]}
+          />
+          <mesh
+            name="keeper"
+            geometry={geo.keeper.geometry}
+            material={materials.leather}
+            matrix={geo.keeper.matrix}
+            matrixAutoUpdate={false}
+          />
+          <group name="buckle">
+            <mesh
+              geometry={geo.buckle.frame}
+              material={materials.polishedSteel}
+              matrix={geo.buckle.frameMatrix}
+              matrixAutoUpdate={false}
+            />
+            <mesh
+              geometry={geo.buckle.tongue}
+              material={materials.polishedSteel}
+              matrix={geo.buckle.tongueMatrix}
+              matrixAutoUpdate={false}
+            />
+          </group>
           <instancedMesh
             name="stitching"
             ref={stitches}

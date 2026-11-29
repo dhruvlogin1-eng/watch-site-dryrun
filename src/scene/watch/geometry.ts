@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { mergeByGroup, mirrorX, sweep, type Strip } from './sweep';
+
 /*
  * Every watch part is built here from code. Units are millimetres.
  * Axes: X to 3 o'clock, Y to 12 o'clock, Z out of the dial toward the viewer.
@@ -83,24 +85,37 @@ export function bezelGeometry() {
   );
 }
 
-/** Slightly domed sapphire crystal with a real thickness for refraction. */
+/**
+ * Domed sapphire crystal with a real thickness for refraction and a narrow
+ * chamfer around the top rim that catches a thin line of light.
+ */
 export function crystalGeometry() {
   const R = 16.95;
+  const chamferIn = 16.35;
+  const domeTop = 4.95;
+  const rimTop = 4.12;
   const pts: THREE.Vector2[] = [];
-  const steps = 24;
+  const steps = 28;
   // Underside, from the centre outward.
   for (let i = 0; i <= steps; i++) {
     const r = (i / steps) * (R - 0.1);
-    pts.push(new THREE.Vector2(r, 3.55 + 0.4 * (1 - (r / R) ** 2)));
+    pts.push(new THREE.Vector2(r, 3.55 + 0.55 * (1 - (r / R) ** 2)));
   }
-  // Edge.
-  pts.push(new THREE.Vector2(R, 3.6), new THREE.Vector2(R, 4.05));
-  // Dome, from the edge back to the centre.
+  // Vertical edge, then the polished chamfer.
+  pts.push(new THREE.Vector2(R, 3.6), new THREE.Vector2(R, 3.92));
+  pts.push(new THREE.Vector2(chamferIn, rimTop));
+  // Dome, from the chamfer back to the centre.
   for (let i = 1; i <= steps; i++) {
-    const r = R * (1 - i / steps);
-    pts.push(new THREE.Vector2(r, 4.05 + 0.55 * (1 - (r / R) ** 2)));
+    const r = chamferIn * (1 - i / steps);
+    pts.push(new THREE.Vector2(r, rimTop + (domeTop - rimTop) * (1 - (r / chamferIn) ** 2)));
   }
-  return lathe(pts, 128);
+  return lathe(pts, 160);
+}
+
+/** Just the crystal's rim chamfer, lifted a hair, for its own edge highlight. */
+export function crystalRimGeometry() {
+  const n = new THREE.Vector2(0.2, 0.6).normalize().multiplyScalar(0.01);
+  return lathe([new THREE.Vector2(16.95 + n.x, 3.92 + n.y), new THREE.Vector2(16.35 + n.x, 4.12 + n.y)], 160);
 }
 
 /** Stepped, brushed case back. */
@@ -119,62 +134,83 @@ export function caseBackGeometry() {
   );
 }
 
+/** Material groups used by swept parts. */
+export const POLISHED = 0;
+export const BRUSHED = 1;
+
 /**
- * One lug. Drawn in plan view so it tapers toward a rounded tip, extruded
- * through its thickness with a bevel on every edge, then bent so the tip
- * drops toward the strap.
+ * One lug (12 o'clock, right side), swept along its length so it can curve:
+ * it flares out of the case, tapers toward a rounded tip and bends down
+ * toward the strap. Brushed top, polished chamfers and flanks.
  */
-export function lugGeometry() {
-  const rootY = 14.5;
-  const shoulderY = 18.0;
-  const tipCentreY = 23.6;
-  const rootHalfW = 1.5;
-  const tipHalfW = 1.12;
-  const step = 0.25;
+function lugRight() {
+  const y0 = 13.5; // root, hidden inside the case
+  const y1 = 23.1; // where the rounded tip begins
+  const tipR = 1.15;
+  const xIn = 10.05; // touches the strap edge: no gap
+  const rings = 72;
+  const split = 0.88; // share of rings before the tip rounding
 
-  const halfWidthAt = (y: number) =>
-    y <= shoulderY
-      ? rootHalfW
-      : THREE.MathUtils.lerp(rootHalfW, tipHalfW, (y - shoulderY) / (tipCentreY - shoulderY));
+  const params = (u: number) => {
+    // v runs 0..1 along the straight part; the tip is a quarter circle in plan.
+    const v = Math.min(u / split, 1);
+    const k = u > split ? (u - split) / (1 - split) : 0;
+    const a = (k * Math.PI) / 2;
+    const y = y0 + v * (y1 - y0) + tipR * Math.sin(a);
+    const t = (y - y0) / (y1 + tipR - y0);
+    const xOut = 12.35 + 1.75 * (1 - Math.min(v, 1)) ** 2.4;
+    const zTop = 1.9 - 1.35 * t * t;
+    const zBot = -3.1 + 0.95 * t * t;
+    return { y, xOut, zTop, zBot, shrink: Math.cos(a) };
+  };
 
-  // Outline, counter-clockwise: right side up, rounded tip, left side down.
-  const pts: THREE.Vector2[] = [];
-  for (let y = rootY; y < tipCentreY; y += step) pts.push(new THREE.Vector2(halfWidthAt(y), y));
-  for (let i = 0; i <= 16; i++) {
-    const a = (i / 16) * Math.PI;
-    pts.push(new THREE.Vector2(Math.cos(a) * tipHalfW, tipCentreY + Math.sin(a) * tipHalfW));
-  }
-  for (let y = tipCentreY - step; y >= rootY; y -= step) pts.push(new THREE.Vector2(-halfWidthAt(y), y));
-
-  const bevel = 0.4;
-  const thickness = 5.0 - bevel * 2;
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), {
-    depth: thickness,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: 0.32,
-    bevelSegments: 4,
+  return sweep({
+    rings,
+    frame: (u) => ({ p: new THREE.Vector3(0, params(u).y, 0), n: new THREE.Vector3(0, 0, 1) }),
+    section: (u) => {
+      const { xOut, zTop, zBot, shrink } = params(u);
+      const xm = (xIn + xOut) / 2;
+      const sx = (x: number) => xm + (x - xm) * Math.max(shrink, 0.02);
+      const c = 0.5 * Math.max(shrink, 0.02); // polished top chamfer
+      const ci = 0.22 * Math.max(shrink, 0.02);
+      const a = sx(xIn);
+      const b = sx(xOut);
+      // Outer flank bulges slightly so it reads as a curved surface.
+      const flank: [number, number][] = [];
+      for (let i = 0; i <= 6; i++) {
+        const f = i / 6;
+        const z = zBot + 0.25 + f * (zTop - c - zBot - 0.25);
+        flank.push([b + 0.22 * Math.sin(f * Math.PI) * Math.max(shrink, 0.02), z]);
+      }
+      return [
+        { group: POLISHED, points: [[b - 0.25 * Math.max(shrink, 0.02), zBot], [b, zBot + 0.25]] },
+        { group: POLISHED, points: flank },
+        { group: POLISHED, points: [[b, zTop - c], [b - c, zTop]] },
+        { group: BRUSHED, points: [[b - c, zTop], [a + ci, zTop]] },
+        { group: POLISHED, points: [[a + ci, zTop], [a, zTop - ci]] },
+        { group: POLISHED, points: [[a, zTop - ci], [a, zBot]] },
+        { group: POLISHED, points: [[a, zBot], [b - 0.25 * Math.max(shrink, 0.02), zBot]] },
+      ];
+    },
+    capGroup: POLISHED,
   });
-  // Bottom of the lug at z = -3.15, top at z = 1.85.
-  g.translate(0, 0, -3.15 + bevel);
-
-  // Bend: past the shoulder the lug thins and its tip drops toward the strap.
-  const tipY = tipCentreY + tipHalfW;
-  const zc = -0.65;
-  const pos = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    const u = THREE.MathUtils.clamp((y - shoulderY) / (tipY - shoulderY), 0, 1);
-    const z = pos.getZ(i);
-    const thin = 1 - 0.32 * u ** 1.5;
-    pos.setZ(i, zc + (z - zc) * thin - 0.9 * u * u);
-  }
-  g.computeVertexNormals();
-  return g;
 }
 
-/** Centre x of each lug: strap is 20 mm between the lugs. */
-export const LUG_X = 11.55;
+/** All four lugs as one geometry with two material groups (two draw calls). */
+export function lugsGeometry() {
+  const right = lugRight();
+  // Brushing runs along the lug: swap UVs so U follows its length.
+  const uv = right.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+  const left = mirrorX(right);
+  const turn = new THREE.Matrix4().makeRotationZ(Math.PI);
+  return mergeByGroup([
+    right,
+    left,
+    right.clone().applyMatrix4(turn),
+    left.clone().applyMatrix4(turn),
+  ]);
+}
 
 /** Crown with 24 rounded flutes, extruded along X and bevelled. */
 export function crownGeometry() {
@@ -220,30 +256,43 @@ export function dialGeometry() {
   return g;
 }
 
-/** Applied hour marker: a bevelled bar, base at z = 0, long axis along Y. */
+/** Material groups for faceted parts: the lit side and the shaded side. */
+export const LIT = 0;
+export const SHADED = 1;
+
+/**
+ * Applied hour marker: a faceted baton with a raised centre ridge and hipped
+ * ends, so the two long facets catch light differently. Base at z = 0.
+ */
 export function markerGeometry(width: number, length: number) {
-  const w = width / 2 - 0.1;
-  const l = length / 2 - 0.1;
-  const r = Math.min(0.12, w * 0.5);
-  const s = new THREE.Shape();
-  s.moveTo(-w + r, -l);
-  s.lineTo(w - r, -l);
-  s.quadraticCurveTo(w, -l, w, -l + r);
-  s.lineTo(w, l - r);
-  s.quadraticCurveTo(w, l, w - r, l);
-  s.lineTo(-w + r, l);
-  s.quadraticCurveTo(-w, l, -w, l - r);
-  s.lineTo(-w, -l + r);
-  s.quadraticCurveTo(-w, -l, -w + r, -l);
-  const g = new THREE.ExtrudeGeometry(s, {
-    depth: 0.22,
-    curveSegments: 3,
-    bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.1,
-    bevelSegments: 3,
-  });
-  g.translate(0, 0, 0.12);
+  const w = width / 2;
+  const l = length / 2;
+  const e = 0.2; // wall height
+  const h = 0.3; // ridge height above the walls
+  const A = [-w, -l, e];
+  const B = [w, -l, e];
+  const C = [w, l, e];
+  const D = [-w, l, e];
+  const R1 = [0, -l + w, e + h];
+  const R2 = [0, l - w, e + h];
+  const lit: number[][] = [A, R1, R2, A, R2, D, A, B, R1, C, D, R2];
+  const shaded: number[][] = [B, C, R2, B, R2, R1];
+  const base = (p: number[]) => [p[0], p[1], 0];
+  const outline = [A, B, C, D, A];
+  for (let i = 0; i < 4; i++) {
+    const P = outline[i];
+    const Q = outline[i + 1];
+    lit.push(base(P), base(Q), Q, base(P), Q, P);
+  }
+  return facetedGeometry(lit, shaded);
+}
+
+function facetedGeometry(lit: number[][], shaded: number[][]) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...lit, ...shaded].flat(), 3));
+  g.addGroup(0, lit.length, LIT);
+  g.addGroup(lit.length, shaded.length, SHADED);
+  g.computeVertexNormals();
   return g;
 }
 
@@ -271,57 +320,46 @@ export function markerMatrices(): THREE.Matrix4[] {
 /* --------------------------------------------------------------- hands -- */
 
 /**
- * Dauphine hand: a lance with a raised centre ridge, so each half has two
- * facets that catch the light differently. Base at z = 0.
+ * Dauphine hand: a lance with a raised centre ridge. The left facets are the
+ * lit group, the right facets the shaded group, so the hand always reads as
+ * one bright side and one darker side. Base at z = 0.
  */
-export function dauphineGeometry(length: number, halfWidth: number, tail: number) {
+export function dauphineGeometry(length: number, halfWidth: number, tail: number, ridge = 0.32) {
   const e = 0.1; // edge thickness
-  const h = 0.22; // ridge height above the edge
-  const a = length * 0.14; // widest point
+  const a = length * 0.13; // widest point
   const T = [0, length, e];
   const WL = [-halfWidth, a, e];
   const WR = [halfWidth, a, e];
   const B = [0, -tail, e];
-  const R = [0, a, e + h];
+  const R = [0, a, e + ridge];
   const bottom = (p: number[]) => [p[0], p[1], 0];
-  const tris: number[][] = [
-    // Top facets.
-    T, WL, R,
-    T, R, WR,
-    B, R, WL,
-    B, WR, R,
-    // Underside.
-    T, WR, B,
-    T, B, WL,
-  ];
-  // Side walls along the outline T -> WL -> B -> WR -> T (counter-clockwise).
+  const lit: number[][] = [T, WL, R, B, R, WL, T, WR, B, T, B, WL];
+  const shaded: number[][] = [T, R, WR, B, WR, R];
   const outline = [T, WL, B, WR, T];
   for (let i = 0; i < 4; i++) {
     const P = outline[i];
     const Q = outline[i + 1];
-    tris.push(bottom(P), bottom(Q), Q, bottom(P), Q, P);
+    lit.push(bottom(P), bottom(Q), Q, bottom(P), Q, P);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
-  g.computeVertexNormals();
-  return g;
+  return facetedGeometry(lit, shaded);
 }
 
-/** Thin sweeping seconds hand with a round counterweight. Base at z = 0. */
+/** Faceted gold seconds needle with a round counterweight and hub. Base at z = 0. */
 export function secondsHandGeometry() {
-  const needle = new THREE.BoxGeometry(0.16, 19.6, 0.12);
-  needle.translate(0, 15.6 - 9.8, 0.06);
-  const weight = new THREE.CylinderGeometry(0.75, 0.75, 0.12, 40);
+  const needle = dauphineGeometry(15.8, 0.22, 4.2, 0.12);
+  needle.clearGroups();
+  const weight = new THREE.CylinderGeometry(0.85, 0.85, 0.16, 48);
   weight.rotateX(Math.PI / 2);
-  weight.translate(0, -3.1, 0.06);
-  const hub = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 32);
+  weight.translate(0, -3.4, 0.08);
+  const hub = new THREE.CylinderGeometry(0.55, 0.55, 0.32, 32);
   hub.rotateX(Math.PI / 2);
-  hub.translate(0, 0, 0.15);
-  const merged = mergeGeometries([
-    needle.toNonIndexed(),
-    weight.toNonIndexed(),
-    hub.toNonIndexed(),
-  ]);
+  hub.translate(0, 0, 0.16);
+  const parts = [weight, hub].map((g) => {
+    const n = g.toNonIndexed();
+    n.deleteAttribute('uv');
+    return n;
+  });
+  const merged = mergeGeometries([needle, ...parts])!;
   merged.computeVertexNormals();
   return merged;
 }
@@ -344,168 +382,297 @@ export function plateGeometry(radius: number, height: number) {
 /* --------------------------------------------------------------- strap -- */
 
 /*
- * The strap leaves the lugs and wraps back around an implied wrist. One strap
- * is swept along that path with a rounded-rectangle cross-section; the other
- * is the same strap turned 180 degrees about the dial axis.
+ * The strap is one closed loop around an implied wrist. The 12 o'clock side
+ * curves gently away from the case, bends tightly round, and ends at the pin
+ * buckle on the back. The 6 o'clock side bends round slightly wider, so it
+ * lies outside the first, runs through the buckle and keeper, and finishes in
+ * a rounded tip. Each side is a swept solid: domed top, painted edges.
  */
+
+export const LEATHER = 0;
+export const EDGE_PAINT = 1;
+
 const STRAP = {
   startY: 17.6,
-  straight: 6.4,
-  bendR: 17,
-  bendAngle: THREE.MathUtils.degToRad(195),
-  halfThickness: 1.6,
-  corner: 0.9,
-  halfWidthStart: 9.8,
-  halfWidthEnd: 8.4,
   z: CASE_MID_Z,
+  halfThickness: 1.5,
+  halfWidthStart: 10.0, // 20 mm at the lugs
+  halfWidthEnd: 8.0, // 16 mm at the buckle
+  taperLength: 52,
+  gentleR: 40,
+  gentleLength: 9,
+  bendR: 16,
+  /** The 6 o'clock side bends wider so its back run sits outside the 12 o'clock side. */
+  outerBendR: 16 + 1.7,
+  bucklePinY: 3.2, // world Y of the buckle's near bar, on the back of the wrist
+  tailTipY: 17, // world Y of the tail's tip
+  tipLength: 9,
 };
 
-const strapLength = STRAP.straight + STRAP.bendR * STRAP.bendAngle;
+type StrapPath = {
+  length: number;
+  at: (s: number) => { p: THREE.Vector3; t: THREE.Vector3; n: THREE.Vector3 };
+};
 
-/** Point, tangent and outward normal on the strap path at arc length s. */
-function strapFrame(s: number) {
-  const { startY, straight, bendR, z } = STRAP;
-  if (s <= straight) {
-    return {
-      p: new THREE.Vector3(0, startY + s, z),
-      t: new THREE.Vector3(0, 1, 0),
-      n: new THREE.Vector3(0, 0, 1),
-    };
+/**
+ * Integrates a path from curvature. Heading 0 is +Y; positive turns toward -Z.
+ * The path starts at the lug bar and is built for the 12 o'clock side.
+ */
+function strapPath(bendR: number, endLocalY: number): StrapPath {
+  const ds = 0.05;
+  const turn1 = STRAP.gentleLength / STRAP.gentleR;
+  const bendLength = bendR * (Math.PI - turn1);
+  const pts: { p: THREE.Vector3; theta: number }[] = [];
+  let p = new THREE.Vector3(0, STRAP.startY, STRAP.z);
+  let theta = 0;
+  let s = 0;
+  const curvature = (s: number) => {
+    if (s < 2) return 0;
+    if (s < 2 + STRAP.gentleLength) return 1 / STRAP.gentleR;
+    if (s < 2 + STRAP.gentleLength + bendLength) return 1 / bendR;
+    return 0;
+  };
+  pts.push({ p: p.clone(), theta });
+  // Run until the back stretch reaches endLocalY (heading -Y there).
+  while (s < 2 + STRAP.gentleLength + bendLength || p.y > endLocalY) {
+    const k = curvature(s + ds / 2);
+    const mid = theta + (k * ds) / 2;
+    p = p.clone().add(new THREE.Vector3(0, Math.cos(mid), -Math.sin(mid)).multiplyScalar(ds));
+    theta += k * ds;
+    s += ds;
+    pts.push({ p: p.clone(), theta });
+    if (s > 400) break;
   }
-  const phi = (s - straight) / bendR;
+  const length = s;
   return {
-    p: new THREE.Vector3(
-      0,
-      startY + straight + bendR * Math.sin(phi),
-      z - bendR + bendR * Math.cos(phi),
-    ),
-    t: new THREE.Vector3(0, Math.cos(phi), -Math.sin(phi)),
-    n: new THREE.Vector3(0, Math.sin(phi), Math.cos(phi)),
+    length,
+    at: (q: number) => {
+      const f = THREE.MathUtils.clamp(q / ds, 0, pts.length - 1);
+      const i = Math.min(Math.floor(f), pts.length - 2);
+      const w = f - i;
+      const a = pts[i];
+      const b = pts[i + 1];
+      const th = a.theta + (b.theta - a.theta) * w;
+      return {
+        p: a.p.clone().lerp(b.p, w),
+        t: new THREE.Vector3(0, Math.cos(th), -Math.sin(th)),
+        n: new THREE.Vector3(0, Math.sin(th), Math.cos(th)),
+      };
+    },
   };
 }
 
-function strapHalfWidth(s: number) {
-  const k = THREE.MathUtils.smoothstep(s / strapLength, 0, 1);
-  return THREE.MathUtils.lerp(STRAP.halfWidthStart, STRAP.halfWidthEnd, k);
+const bucklePath = strapPath(STRAP.bendR, STRAP.bucklePinY + 1.3);
+// The tail is built in the 12 o'clock orientation, then turned 180 degrees,
+// so its world tip at +tailTipY is local -tailTipY.
+const tailPath = strapPath(STRAP.outerBendR, -STRAP.tailTipY);
+
+function strapHalfWidth(s: number, path: StrapPath, roundedTip: boolean) {
+  const k = THREE.MathUtils.smoothstep(s, 0, STRAP.taperLength);
+  let hw = THREE.MathUtils.lerp(STRAP.halfWidthStart, STRAP.halfWidthEnd, k);
+  if (roundedTip) {
+    const fromEnd = path.length - s;
+    if (fromEnd < STRAP.tipLength) {
+      const u = 1 - fromEnd / STRAP.tipLength;
+      hw *= Math.sqrt(Math.max(1 - u * u, 0.0004));
+    }
+  }
+  return hw;
 }
 
-/** Rounded-rectangle cross-section, counter-clockwise in (x, normal). */
-function strapSection(hw: number): [number, number][] {
-  const { halfThickness: ht, corner: cr } = STRAP;
-  const steps = 5;
-  const centres: [number, number, number][] = [
-    [hw - cr, ht - cr, 0],
-    [-(hw - cr), ht - cr, 90],
-    [-(hw - cr), -(ht - cr), 180],
-    [hw - cr, -(ht - cr), 270],
+/** Cross-section strips: domed leather top and bottom, rounded painted edges. */
+function strapSection(hw: number): Strip[] {
+  const ht = STRAP.halfThickness;
+  const re = Math.min(ht * 0.92, hw); // edge radius
+  const flat = Math.max(hw - re, 0.0001);
+  const dome = (x: number) => 0.22 * (1 - (x / hw) ** 2);
+  const top: [number, number][] = [];
+  const bottom: [number, number][] = [];
+  const n = 10;
+  for (let i = 0; i <= n; i++) {
+    const x = flat - (2 * flat * i) / n;
+    top.push([x, ht + dome(x)]);
+    bottom.push([-x, -ht]);
+  }
+  const arc = (cx: number, from: number, to: number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = from + ((to - from) * i) / 8;
+      out.push([cx + re * Math.cos(a), ht * Math.sin(a)]);
+    }
+    return out;
+  };
+  // Right edge: from the bottom (-90 deg) up to the top (+90 deg).
+  const right = arc(flat, -Math.PI / 2, Math.PI / 2);
+  const left = arc(-flat, Math.PI / 2, (3 * Math.PI) / 2);
+  // Stitch the edge arcs exactly onto the top and bottom faces.
+  right[0] = [flat, -ht];
+  right[right.length - 1] = [flat, ht + dome(flat)];
+  left[0] = [-flat, ht + dome(-flat)];
+  left[left.length - 1] = [-flat, -ht];
+  return [
+    { group: EDGE_PAINT, points: right },
+    { group: LEATHER, points: top },
+    { group: EDGE_PAINT, points: left },
+    { group: LEATHER, points: bottom },
   ];
-  const pts: [number, number][] = [];
-  for (const [cx, cy, a0] of centres) {
-    for (let k = 0; k <= steps; k++) {
-      const a = THREE.MathUtils.degToRad(a0 + (90 * k) / steps);
-      pts.push([cx + cr * Math.cos(a), cy + cr * Math.sin(a)]);
-    }
-  }
-  return pts;
 }
 
-function singleStrapGeometry() {
-  const rings = 110;
-  const X = new THREE.Vector3(1, 0, 0);
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  let ringSize = 0;
-
-  for (let i = 0; i <= rings; i++) {
-    const s = (i / rings) * strapLength;
-    const { p, n } = strapFrame(s);
-    const section = strapSection(strapHalfWidth(s));
-    section.push(section[0]); // seam
-    ringSize = section.length;
-    section.forEach(([x, y], j) => {
-      const v = p.clone().addScaledVector(X, x).addScaledVector(n, y);
-      positions.push(v.x, v.y, v.z);
-      uvs.push((j / (ringSize - 1)) * 4.5, s / 10);
-    });
-  }
-  for (let i = 0; i < rings; i++) {
-    for (let j = 0; j < ringSize - 1; j++) {
-      const a = i * ringSize + j;
-      const b = (i + 1) * ringSize + j;
-      indices.push(a, b, b + 1, a, b + 1, a + 1);
-    }
-  }
-
-  // End caps (flat, fan-triangulated).
-  const cap = (s: number, facingForward: boolean) => {
-    const { p, n } = strapFrame(s);
-    const section = strapSection(strapHalfWidth(s));
-    const centre = positions.length / 3;
-    positions.push(p.x, p.y, p.z);
-    uvs.push(0.5, 0.5);
-    section.forEach(([x, y]) => {
-      const v = p.clone().addScaledVector(X, x).addScaledVector(n, y);
-      positions.push(v.x, v.y, v.z);
-      uvs.push(0.5 + x / 20, 0.5 + y / 20);
-    });
-    for (let j = 0; j < section.length; j++) {
-      const a = centre + 1 + j;
-      const b = centre + 1 + ((j + 1) % section.length);
-      if (facingForward) indices.push(centre, b, a);
-      else indices.push(centre, a, b);
-    }
-  };
-  cap(0, false);
-  cap(strapLength, true);
-
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
+function strapSide(path: StrapPath, roundedTip: boolean) {
+  return sweep({
+    rings: Math.ceil(path.length / 0.7),
+    frame: (u) => path.at(u * path.length),
+    section: (u) => strapSection(strapHalfWidth(u * path.length, path, roundedTip)),
+    capGroup: EDGE_PAINT,
+    uvScale: 10,
+  });
 }
 
 const HALF_TURN = new THREE.Matrix4().makeRotationZ(Math.PI);
 
-/** Both straps (12 o'clock and 6 o'clock) as one geometry: one draw call. */
+/** Both strap sides as one geometry: leather and edge paint groups. */
 export function strapGeometry() {
-  const top = singleStrapGeometry();
-  const bottom = top.clone().applyMatrix4(HALF_TURN);
-  return mergeGeometries([top, bottom])!;
+  const buckleSide = strapSide(bucklePath, false);
+  const tailSide = strapSide(tailPath, true).applyMatrix4(HALF_TURN);
+  return mergeByGroup([buckleSide, tailSide]);
 }
 
 /** A single stitch: a small flattened capsule along Y. */
 export function stitchGeometry() {
-  const g = new THREE.CapsuleGeometry(0.16, 0.75, 2, 6);
+  const g = new THREE.CapsuleGeometry(0.15, 0.72, 2, 6);
   g.scale(1, 1, 0.55);
   return g;
 }
 
-/** Matrices for two rows of stitching on the top face of both straps. */
+/** Two rows of stitching on the outer face of both strap sides. */
 export function stitchMatrices(): THREE.Matrix4[] {
   const out: THREE.Matrix4[] = [];
   const X = new THREE.Vector3(1, 0, 0);
   const spacing = 1.45;
-  const inset = 1.25;
-  const m = new THREE.Matrix4();
-  for (let s = 2.4; s < strapLength - 1.2; s += spacing) {
-    const { p, t, n } = strapFrame(s);
-    const hw = strapHalfWidth(s);
-    for (const side of [-1, 1]) {
-      const pos = p
-        .clone()
-        .addScaledVector(X, side * (hw - inset))
-        .addScaledVector(n, STRAP.halfThickness - 0.03);
-      m.makeBasis(X, t, n).setPosition(pos);
-      out.push(m.clone());
-      out.push(m.clone().premultiply(HALF_TURN));
+  const inset = 1.2;
+  const rows = (path: StrapPath, roundedTip: boolean, turn: boolean) => {
+    const end = path.length - (roundedTip ? STRAP.tipLength + 1 : 1.5);
+    for (let s = 2.4; s < end; s += spacing) {
+      const { p, t, n } = path.at(s);
+      const hw = strapHalfWidth(s, path, roundedTip);
+      for (const side of [-1, 1]) {
+        const x = side * (hw - inset);
+        const lift = STRAP.halfThickness + 0.22 * (1 - (x / hw) ** 2) - 0.03;
+        const m = new THREE.Matrix4()
+          .makeBasis(X, t, n)
+          .setPosition(p.clone().addScaledVector(X, x).addScaledVector(n, lift));
+        out.push(turn ? m.premultiply(HALF_TURN) : m);
+      }
     }
-  }
+  };
+  rows(bucklePath, false, false);
+  rows(tailPath, true, true);
   return out;
 }
 
-/** Lowest point of the watch (the outer curve of the 6 o'clock strap), in mm. */
-export const WATCH_HALF_HEIGHT_MM =
-  STRAP.startY + STRAP.straight + STRAP.bendR + STRAP.halfThickness;
+/** Position, along-strap direction and outward normal on the back stretch. */
+function backFrame(worldY: number) {
+  const s = bucklePath.length - (bucklePath.at(bucklePath.length).p.y - worldY);
+  const f = bucklePath.at(Math.min(s, bucklePath.length));
+  // Extend straight past the end of the 12 o'clock side if needed.
+  const p = f.p.clone();
+  p.y = worldY;
+  return { p, t: f.t, n: f.n };
+}
+
+/** Distance between the two strap sides' centre lines on the back stretch. */
+const TAIL_OFFSET = (STRAP.outerBendR - STRAP.bendR) * (1 + Math.cos(STRAP.gentleLength / STRAP.gentleR));
+
+/** Keeper loop around both strap sides, behind the buckle. */
+export function keeperGeometryAndMatrix() {
+  const ht = STRAP.halfThickness;
+  const hw = STRAP.halfWidthEnd;
+  const innerW = hw + 0.3;
+  const innerH = (2 * ht + TAIL_OFFSET + 0.4) / 2;
+  const wall = 0.9;
+  const rr = (w: number, h: number, r: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w + r, -h);
+    sh.lineTo(w - r, -h);
+    sh.quadraticCurveTo(w, -h, w, -h + r);
+    sh.lineTo(w, h - r);
+    sh.quadraticCurveTo(w, h, w - r, h);
+    sh.lineTo(-w + r, h);
+    sh.quadraticCurveTo(-w, h, -w, h - r);
+    sh.lineTo(-w, -h + r);
+    sh.quadraticCurveTo(-w, -h, -w + r, -h);
+    return sh;
+  };
+  const shape = rr(innerW + wall, innerH + wall, 1.6);
+  const hole = rr(innerW, innerH, 1.0);
+  shape.holes.push(hole as unknown as THREE.Path);
+  const depth = 5;
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    curveSegments: 6,
+    bevelEnabled: true,
+    bevelThickness: 0.3,
+    bevelSize: 0.25,
+    bevelSegments: 2,
+  });
+  g.translate(0, 0, -depth / 2);
+  const { p, n } = backFrame(STRAP.bucklePinY + 7.5);
+  const X = new THREE.Vector3(1, 0, 0);
+  const centre = p.clone().addScaledVector(n, TAIL_OFFSET / 2);
+  const m = new THREE.Matrix4().makeBasis(X, n, X.clone().cross(n)).setPosition(centre);
+  return { geometry: g, matrix: m };
+}
+
+/** Pin buckle: a rounded frame the tail passes through, and its tongue. */
+export function buckleGeometries() {
+  const hw = STRAP.halfWidthEnd;
+  const rr = (w: number, h: number, r: number) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w + r, -h);
+    sh.lineTo(w - r, -h);
+    sh.quadraticCurveTo(w, -h, w, -h + r);
+    sh.lineTo(w, h - r);
+    sh.quadraticCurveTo(w, h, w - r, h);
+    sh.lineTo(-w + r, h);
+    sh.quadraticCurveTo(-w, h, -w, h - r);
+    sh.lineTo(-w, -h + r);
+    sh.quadraticCurveTo(-w, -h, -w + r, -h);
+    return sh;
+  };
+  const frameLen = 6.6;
+  const outer = rr(hw + 1.7, frameLen, 2.6);
+  outer.holes.push(rr(hw + 0.4, frameLen - 1.3, 1.4) as unknown as THREE.Path);
+  const thick = 1.0;
+  const frame = new THREE.ExtrudeGeometry(outer, {
+    depth: thick,
+    curveSegments: 10,
+    bevelEnabled: true,
+    bevelThickness: 0.45,
+    bevelSize: 0.45,
+    bevelSegments: 4,
+  });
+  frame.translate(0, 0, -thick / 2);
+
+  const tongue = new THREE.CylinderGeometry(0.42, 0.55, frameLen * 2 - 0.4, 16);
+  tongue.scale(1, 1, 0.75);
+
+  const { p, t, n } = backFrame(STRAP.bucklePinY - frameLen + 0.7);
+  const X = new THREE.Vector3(1, 0, 0);
+  const tailMid = p.clone().addScaledVector(n, TAIL_OFFSET);
+  const frameMatrix = new THREE.Matrix4()
+    .makeBasis(X, t, X.clone().cross(t))
+    .setPosition(tailMid);
+  const tongueMatrix = new THREE.Matrix4()
+    .makeBasis(X, t, X.clone().cross(t))
+    .setPosition(tailMid.clone().addScaledVector(n, STRAP.halfThickness + 0.45));
+  return { frame, frameMatrix, tongue, tongueMatrix };
+}
+
+/** Furthest extent of the strap from the dial centre along Y, in mm. */
+export const WATCH_HALF_HEIGHT_MM = (() => {
+  let max = 0;
+  for (const path of [bucklePath, tailPath]) {
+    for (let s = 0; s < path.length; s += 0.5) max = Math.max(max, Math.abs(path.at(s).p.y));
+  }
+  return max + STRAP.halfThickness;
+})();

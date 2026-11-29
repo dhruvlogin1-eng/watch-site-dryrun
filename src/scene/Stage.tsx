@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
+import { FROZEN_YAW } from '../lib/debug';
 import { isMobile, prefersReducedMotion } from '../lib/media';
 import { CameraRig, type Framing } from './CameraRig';
 import { Floor } from './Floor';
@@ -38,6 +39,10 @@ function Turntable({ children }: { children: React.ReactNode }) {
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const t = clock.getElapsedTime();
+    if (FROZEN_YAW !== null) {
+      ref.current.rotation.y = FROZEN_YAW;
+      return;
+    }
     ref.current.rotation.y = still ? -0.22 : -0.22 + Math.sin((t / 28) * Math.PI * 2) * 0.31;
   });
   return <group ref={ref}>{children}</group>;

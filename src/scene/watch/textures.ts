@@ -43,6 +43,55 @@ export function sunburstAnisotropyMap(size = 512) {
 }
 
 /**
+ * Fine radial brushing for the sunburst: a normal map of hairline grooves
+ * fanning out from the centre. Each groove tilts the normal sideways, so the
+ * dial's sheen breaks into fine rays that move with the light.
+ */
+export function sunburstNormalMap(size = 1024, grooves = 1400) {
+  let seed = 3;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  // Random groove depths around the circle, smoothed a touch.
+  const raw = Array.from({ length: grooves }, () => rand() - 0.5);
+  const depth = raw.map((v, i) => (v * 2 + raw[(i + 1) % grooves] + raw[(i + grooves - 1) % grooves]) / 4);
+
+  const c = canvas(size);
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const half = size / 2;
+  const strength = 0.55;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x + 0.5 - half;
+      const dy = half - y - 0.5;
+      const r = Math.hypot(dx, dy) || 1;
+      const a = (Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1;
+      const f = a * grooves;
+      const i0 = Math.floor(f) % grooves;
+      const w = f - Math.floor(f);
+      const d = depth[i0] * (1 - w) + depth[(i0 + 1) % grooves] * w;
+      // Tilt along the tangent (perpendicular to the radius); fade at the centre.
+      const k = d * strength * Math.min(r / (half * 0.08), 1);
+      const tx = (-dy / r) * k;
+      const ty = (dx / r) * k;
+      const len = Math.hypot(tx, ty, 1);
+      const o = (y * size + x) * 4;
+      img.data[o] = (tx / len) * 127.5 + 127.5;
+      img.data[o + 1] = (ty / len) * 127.5 + 127.5;
+      img.data[o + 2] = (1 / len) * 127.5 + 127.5;
+      img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
  * Printed dial layer: railway minute track, the ORVANE wordmark under 12 and
  * MERIDIAN above 6. Drawn once the self-hosted fonts are ready.
  */
@@ -112,42 +161,69 @@ export function dialPrintTexture(dialRadiusMm: number, size = 2048) {
   return tex;
 }
 
-/** Leather grain: soft cellular noise for the bump map. Tiles seamlessly. */
-export function leatherGrainTexture(size = 512) {
-  const c = canvas(size);
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgb(128,128,128)';
-  ctx.fillRect(0, 0, size, size);
-
-  // Deterministic pseudo-random so the grain is identical on every load.
-  let seed = 7;
+/**
+ * Leather grain as a tangent-space normal map. Height comes from cellular
+ * (Worley) noise: soft pebbles separated by fine creases. Tiles seamlessly.
+ */
+export function leatherNormalTexture(size = 512, cells = 30) {
+  let seed = 11;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
+  const pts: [number, number][] = [];
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) pts.push([i + rand(), j + rand()]);
 
-  const blot = (x: number, y: number, r: number) => {
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        ctx.beginPath();
-        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-        ctx.fill();
+  const height = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const gx = (x / size) * cells;
+      const gy = (y / size) * cells;
+      const ci = Math.floor(gx);
+      const cj = Math.floor(gy);
+      let f1 = 9;
+      let f2 = 9;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const ii = (ci + di + cells) % cells;
+          const jj = (cj + dj + cells) % cells;
+          const [px, py] = pts[jj * cells + ii];
+          const dx = px + (ci + di - ii) - gx;
+          const dy = py + (cj + dj - jj) - gy;
+          const d = Math.hypot(dx, dy);
+          if (d < f1) {
+            f2 = f1;
+            f1 = d;
+          } else if (d < f2) f2 = d;
+        }
       }
+      // Rounded pebbles with creases where cells meet.
+      height[y * size + x] = Math.min((f2 - f1) * 2.2, 1) ** 0.6;
     }
-  };
-
-  for (let i = 0; i < 2600; i++) {
-    const v = rand() > 0.5 ? 150 + rand() * 40 : 80 + rand() * 40;
-    ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
-    blot(rand() * size, rand() * size, 2 + rand() * 6);
   }
-  ctx.filter = 'blur(1.2px)';
-  ctx.drawImage(c, 0, 0);
-  ctx.filter = 'none';
 
+  const c = canvas(size);
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const h = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
+  const strength = 2.2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (h(x + 1, y) - h(x - 1, y)) * strength;
+      const dy = (h(x, y - 1) - h(x, y + 1)) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      const i = (y * size + x) * 4;
+      img.data[i] = (-dx / len) * 127.5 + 127.5;
+      img.data[i + 1] = (-dy / len) * 127.5 + 127.5;
+      img.data[i + 2] = (1 / len) * 127.5 + 127.5;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.NoColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
   return tex;
 }
 

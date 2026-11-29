@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { leatherGrainTexture, sunburstAnisotropyMap } from './textures';
+import { leatherNormalTexture, sunburstAnisotropyMap, sunburstNormalMap } from './textures';
 
 /*
  * Metals follow the CLAUDE.md quality bar: MeshPhysicalMaterial, metalness 1,
@@ -32,29 +32,44 @@ export function createWatchMaterials() {
 
   const handSteel = new THREE.MeshPhysicalMaterial({
     name: 'handSteel',
-    color: '#e0e1e4',
+    color: '#eceef1',
     metalness: 1,
-    roughness: 0.15,
+    roughness: 0.2,
+    envMapIntensity: 1.3,
     clearcoat: 1,
     clearcoatRoughness: 0.03,
+  });
+
+  // The darker facet of hands and markers: still polished, it simply faces
+  // away from the light.
+  const handShade = new THREE.MeshPhysicalMaterial({
+    name: 'handShade',
+    color: '#55575c',
+    metalness: 1,
+    roughness: 0.2,
+    envMapIntensity: 1.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
   });
 
   const goldAccent = new THREE.MeshPhysicalMaterial({
     name: 'goldAccent',
     color: GOLD_ACCENT,
     metalness: 1,
-    roughness: 0.2,
+    roughness: 0.16,
     clearcoat: 0.6,
     clearcoatRoughness: 0.05,
   });
 
   const dial = new THREE.MeshPhysicalMaterial({
     name: 'dialSunburst',
-    color: '#1b1b1e',
-    metalness: 0.9,
+    color: '#232327',
+    metalness: 1,
     roughness: 0.3,
     anisotropy: 1,
     anisotropyMap: sunburstAnisotropyMap(),
+    normalMap: sunburstNormalMap(),
+    normalScale: new THREE.Vector2(1, 1),
     clearcoat: 1,
     clearcoatRoughness: 0.05,
   });
@@ -74,20 +89,26 @@ export function createWatchMaterials() {
     clearcoat: 0.3,
   });
 
-  const grain = leatherGrainTexture();
-  grain.repeat.set(1, 1);
   const leather = new THREE.MeshPhysicalMaterial({
     name: 'leatherBrown',
-    color: '#3b2416',
+    color: '#3f2617',
     metalness: 0,
-    roughness: 0.68,
-    sheen: 0.35,
-    sheenColor: new THREE.Color('#6e4a30'),
-    sheenRoughness: 0.55,
-    bumpMap: grain,
-    bumpScale: 0.6,
-    clearcoat: 0.15,
-    clearcoatRoughness: 0.6,
+    roughness: 0.6,
+    normalMap: leatherNormalTexture(),
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    sheen: 0.18,
+    sheenColor: new THREE.Color('#5a3a26'),
+    sheenRoughness: 0.6,
+  });
+
+  // Hand-painted strap edges: darker, smoother, a little glossy.
+  const edgePaint = new THREE.MeshPhysicalMaterial({
+    name: 'edgePaint',
+    color: '#1d110a',
+    metalness: 0,
+    roughness: 0.4,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.3,
   });
 
   const stitch = new THREE.MeshStandardMaterial({
@@ -101,11 +122,13 @@ export function createWatchMaterials() {
     polishedSteel,
     brushedSteel,
     handSteel,
+    handShade,
     goldAccent,
     dial,
     flange,
     movementPlate,
     leather,
+    edgePaint,
     stitch,
   };
 }

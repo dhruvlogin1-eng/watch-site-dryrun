@@ -1,29 +1,42 @@
 import { useMemo } from 'react';
-import { MeshTransmissionMaterial } from '@react-three/drei';
+import { MeshTransmissionMaterial, useEnvironment } from '@react-three/drei';
+import * as THREE from 'three';
 
-import { crystalGeometry } from './geometry';
+import { HDRI_STUDIO } from '../../lib/assets';
+import { crystalGeometry, crystalRimGeometry } from './geometry';
+
+/*
+ * The crystal sees its own rotations of the studio HDRI:
+ * - the dome catches a softbox edge, so a faint diagonal reflection crosses
+ *   one side of the glass while the rest of the dial stays black;
+ * - the rim chamfer catches a different softbox, a thin bright edge line.
+ */
+const DOME_ENV_ROTATION = new THREE.Euler(0, Math.PI * 0.62, 0);
+const RIM_ENV_ROTATION = new THREE.Euler(Math.PI * 0.06, Math.PI * 1.5, 0);
 
 /**
- * Domed sapphire crystal. Desktop: MeshTransmissionMaterial (real refraction).
- * Mobile: a cheap clear physical material that keeps the reflections.
+ * Domed sapphire crystal. Desktop: MeshTransmissionMaterial. Mobile: the
+ * reflection only, added on top of the dial (cheap, no extra render pass).
  */
 export function Crystal({ mobile }: { mobile: boolean }) {
-  const geometry = useMemo(() => crystalGeometry(), []);
+  const dome = useMemo(() => crystalGeometry(), []);
+  const rim = useMemo(() => crystalRimGeometry(), []);
+  const env = useEnvironment({ files: HDRI_STUDIO });
 
   return (
     <group name="crystal">
-      <mesh geometry={geometry} renderOrder={2}>
+      <mesh name="sapphire" geometry={dome} renderOrder={2}>
         {mobile ? (
           <meshPhysicalMaterial
-            color="#ffffff"
+            color="#000000"
             metalness={0}
-            roughness={0.02}
-            transparent
-            opacity={0.14}
-            clearcoat={1}
-            clearcoatRoughness={0.02}
+            roughness={0.03}
             ior={1.77}
-            envMapIntensity={1.6}
+            envMap={env}
+            envMapRotation={DOME_ENV_ROTATION}
+            envMapIntensity={1.15}
+            transparent
+            blending={THREE.AdditiveBlending}
             depthWrite={false}
           />
         ) : (
@@ -32,17 +45,31 @@ export function Crystal({ mobile }: { mobile: boolean }) {
             resolution={768}
             transmission={1}
             thickness={0.9}
-            roughness={0.02}
+            roughness={0.03}
             ior={1.77}
             chromaticAberration={0.015}
             anisotropicBlur={0}
             distortion={0}
-            clearcoat={1}
-            clearcoatRoughness={0.02}
-            envMapIntensity={1.4}
+            envMap={env}
+            envMapRotation={DOME_ENV_ROTATION}
+            envMapIntensity={1.15}
             color="#ffffff"
           />
         )}
+      </mesh>
+      <mesh name="sapphireRim" geometry={rim} renderOrder={3}>
+        <meshPhysicalMaterial
+          color="#000000"
+          metalness={0}
+          roughness={0.04}
+          ior={1.77}
+          envMap={env}
+          envMapRotation={RIM_ENV_ROTATION}
+          envMapIntensity={3}
+          transparent
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
       </mesh>
     </group>
   );
