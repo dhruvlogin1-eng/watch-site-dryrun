@@ -191,7 +191,10 @@ export function StoryRig({ mobile, children }: { mobile: boolean; children: Reac
     gl.toneMappingExposure = exposure;
     const sweepOffset = (1 - sweep) * -Math.PI * 0.7;
     applyEnvSweep(sweepOffset);
-    scene.environmentRotation.set(0, SCENE_ENV_Y + sweepOffset, 0);
+    // Entering the configurator the studio turns with the camera, early in
+    // the move, so the case flank stays lit instead of falling into shadow.
+    const configLight = 0.2 * Math.PI * ease((s - CONFIGURE.start) / 60);
+    scene.environmentRotation.set(0, SCENE_ENV_Y + sweepOffset + configLight, 0);
     if (parts.keyLight) {
       parts.keyLight.position.set(-3.5 - (1 - sweep) * 9, 4, 5);
       parts.keyLight.intensity = 1.6 * exposure;

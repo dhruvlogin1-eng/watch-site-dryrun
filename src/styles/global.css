@@ -193,15 +193,6 @@ body {
   }
 }
 
-.footer {
-  display: flex;
-  align-items: flex-end;
-  min-height: 40vh;
-}
-
-.footer__notice {
-  color: color-mix(in srgb, var(--text) 55%, transparent);
-}
 
 .visually-hidden {
   position: absolute;
@@ -436,5 +427,313 @@ body {
 
   .reserve-link {
     margin-top: 0.8rem;
+  }
+}
+
+/* ---- Reserve (section 7) ----------------------------------------------- */
+
+.reserve-section {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 14vh var(--gutter);
+}
+
+/* Left column; the watch stays framed on the right. */
+.reserve {
+  width: min(36vw, 30rem);
+}
+
+.reserve__eyebrow {
+  margin-bottom: 1.4rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+.reserve .headline:focus {
+  outline: none;
+}
+
+.reserve__summary {
+  margin: 1.4rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+}
+
+.reserve__form {
+  margin-top: 2.4rem;
+}
+
+.field {
+  margin-bottom: 1.7rem;
+  min-width: 0;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2rem;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+/* Underline fields: no boxes. */
+.field__input {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0 0.55rem;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  appearance: none;
+  transition: border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.field__input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.field__input[aria-invalid='true'] {
+  border-bottom-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.field__select {
+  padding-right: 1.4rem;
+  cursor: pointer;
+  /* A thin chevron, drawn as an inline SVG stroke. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23F2EEE6' stroke-opacity='.6' stroke-width='1'/%3E%3C/svg%3E");
+  background-position: right 2px center;
+  background-size: 10px 6px;
+  background-repeat: no-repeat;
+}
+
+.field__select option {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Calm inline message: muted text, a short gold rule, no red. */
+.field__msg {
+  margin: 0.55rem 0 0;
+  padding-left: 1.1rem;
+  position: relative;
+  font-size: 0.8125rem;
+  color: color-mix(in srgb, var(--text) 72%, transparent);
+}
+
+.field__msg::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 0.6rem;
+  height: 1px;
+  background: var(--accent);
+}
+
+/* Text actions with a thin gold rule; no buttons-as-boxes. */
+.action,
+.text-link {
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: none;
+  border: 0;
+  padding: 0 0 0.35rem;
+  cursor: pointer;
+}
+
+.action {
+  margin-top: 0.6rem;
+  border-bottom: 1px solid var(--accent);
+}
+
+.text-link {
+  margin-left: 1.2rem;
+  color: color-mix(in srgb, var(--text) 60%, transparent);
+  border-bottom: 1px solid transparent;
+  transition: color 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reserve > .text-link {
+  margin-left: 0;
+  margin-top: 1.6rem;
+}
+
+.action:hover,
+.text-link:hover {
+  color: var(--accent);
+}
+
+.action:focus-visible,
+.text-link:focus-visible {
+  outline: none;
+  color: var(--accent);
+  border-bottom: 2px solid var(--accent);
+}
+
+.actions {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+/* Said plainly, in sentence case, in the accent colour. */
+.demo-notice {
+  margin: 1.4rem 0 0;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--accent);
+}
+
+.review {
+  margin: 2rem 0 0;
+}
+
+.review > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.review dt {
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+  padding-top: 0.2rem;
+}
+
+.review dd {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.review__price {
+  font-family: var(--font-display);
+  font-size: 1.5rem !important;
+  font-weight: 300;
+}
+
+.reserve__fine {
+  margin: 1.4rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+.confirm__label {
+  margin: 2.4rem 0 0.6rem;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+.confirm__code {
+  margin: 0;
+  font-size: clamp(3rem, 5.4vw, 5.5rem);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+/* ---- Footer (section 8) ------------------------------------------------- */
+
+/* Everything in the left column: the watch stays framed on the right. */
+.footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2.2rem;
+  min-height: 56vh;
+  padding: 10vh var(--gutter) calc(var(--gutter) * 1.2);
+}
+
+.footer__brand {
+  font-size: clamp(2.8rem, 6vw, 5.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-weight: 300;
+  margin: 0;
+}
+
+.footer__links {
+  display: flex;
+  gap: 2.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer__link {
+  display: inline-block;
+  padding-bottom: 0.35rem;
+  color: color-mix(in srgb, var(--text) 70%, transparent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.6s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.footer__link:hover,
+.footer__link:focus-visible {
+  outline: none;
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.footer__notice {
+  margin: 0;
+  color: color-mix(in srgb, var(--text) 50%, transparent);
+}
+
+[data-focus-target]:focus {
+  outline: none;
+}
+
+@media (max-width: 768px) {
+  /* Phones: the form fills the screen, so the section is opaque and the
+     watch is never seen behind text. */
+  .reserve-section,
+  .footer {
+    background: var(--bg);
+  }
+
+  .reserve-section {
+    padding: 12vh var(--gutter);
+  }
+
+  .reserve {
+    width: 100%;
+  }
+
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .footer {
+    min-height: auto;
+  }
+
+  .footer__links {
+    flex-direction: column;
+    gap: 1rem;
   }
 }

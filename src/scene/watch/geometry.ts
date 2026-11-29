@@ -702,38 +702,79 @@ export function buckleGeometries() {
  * by a folding clasp at the back. Two InstancedMeshes.
  */
 
-function roundedRect(w: number, h: number, r: number) {
-  const sh = new THREE.Shape();
-  sh.moveTo(-w + r, -h);
-  sh.lineTo(w - r, -h);
-  sh.quadraticCurveTo(w, -h, w, -h + r);
-  sh.lineTo(w, h - r);
-  sh.quadraticCurveTo(w, h, w - r, h);
-  sh.lineTo(-w + r, h);
-  sh.quadraticCurveTo(-w, h, -w, h - r);
-  sh.lineTo(-w, -h + r);
-  sh.quadraticCurveTo(-w, -h, -w + r, -h);
-  return sh;
+
+const LINK = { pitch: 4.0, length: 3.95, outerW: 6.0, centreW: 7.4, sideGap: 0.12 };
+
+/**
+ * Outer link: a side profile with a gently domed top and rounded ends,
+ * extruded across the link's width with a soft bevel. Long axis along Y,
+ * thickness along Z, centred on the origin.
+ */
+function outerLinkGeometry() {
+  const l = LINK.length / 2;
+  const h = 1.05; // half thickness at the ends
+  const dome = 0.35;
+  const r = 0.55;
+  const s = new THREE.Shape();
+  s.moveTo(-l + r, -h);
+  s.lineTo(l - r, -h);
+  s.quadraticCurveTo(l, -h, l, -h + r);
+  s.lineTo(l, h - r);
+  s.quadraticCurveTo(l, h, l - r, h);
+  s.quadraticCurveTo(0, h + dome * 2, -l + r, h); // domed top
+  s.quadraticCurveTo(-l, h, -l, h - r);
+  s.lineTo(-l, -h + r);
+  s.quadraticCurveTo(-l, -h, -l + r, -h);
+  const width = LINK.outerW;
+  const bevel = 0.28;
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: width - bevel * 2,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.8,
+    bevelSegments: 3,
+    curveSegments: 10,
+  });
+  g.translate(0, 0, -width / 2 + bevel);
+  // shape x -> Y (length), shape y -> Z (thickness), depth -> X (width)
+  g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+  g.computeVertexNormals();
+  return g;
 }
 
-const LINK = { pitch: 4.4, length: 4.15, outerW: 6.0, centreW: 7.4 };
-
-function linkGeometry(width: number, thickness: number, bevel: number) {
-  const g = new THREE.ExtrudeGeometry(roundedRect(width / 2, LINK.length / 2, 0.9), {
-    depth: thickness - bevel * 2,
+/**
+ * Centre link: a flat top with broad 45-degree polished chamfers along both
+ * long sides, extruded along the link's length with a small bevel.
+ */
+function centreLinkGeometry() {
+  const w = LINK.centreW / 2;
+  const t = 2.5;
+  const c = 0.75; // chamfer
+  const s = new THREE.Shape();
+  s.moveTo(-w, -t / 2);
+  s.lineTo(w, -t / 2);
+  s.lineTo(w, t / 2 - c);
+  s.lineTo(w - c, t / 2);
+  s.lineTo(-w + c, t / 2);
+  s.lineTo(-w, t / 2 - c);
+  s.lineTo(-w, -t / 2);
+  const bevel = 0.14;
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: LINK.length - bevel * 2,
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 6,
+    bevelSegments: 2,
   });
-  g.translate(0, 0, -thickness / 2 + bevel);
+  g.translate(0, 0, -LINK.length / 2 + bevel);
+  // shape x -> X (width), shape y -> Z (thickness), depth -> -Y (length)
+  g.applyMatrix4(new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1));
   g.computeVertexNormals();
   return g;
 }
 
 export function braceletGeometries() {
-  return { outer: linkGeometry(LINK.outerW, 2.3, 0.3), centre: linkGeometry(LINK.centreW, 2.6, 0.45) };
+  return { outer: outerLinkGeometry(), centre: centreLinkGeometry() };
 }
 
 /** Instance matrices for both bracelet halves and the clasp. */
@@ -760,8 +801,8 @@ export function braceletMatrices() {
     }
     for (let s = 1.4 + LINK.pitch / 2; s < end; s += LINK.pitch) {
       const hw = strapHalfWidth(s, path, false);
-      const wc = 2 * hw - 2 * 0.3 * 2 * hw - 0.3;
-      add(centre, place(s, 0, wc / LINK.centreW, 0.15));
+      const wc = 2 * hw - 2 * 0.3 * 2 * hw - 2 * LINK.sideGap;
+      add(centre, place(s, 0, wc / LINK.centreW, 0.1));
     }
   }
   // Folding clasp: one long polished plate across the full width at the back.

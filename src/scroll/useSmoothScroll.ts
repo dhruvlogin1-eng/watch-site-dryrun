@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 
 import { prefersReducedMotion } from '../lib/media';
+import { setLenis } from './scrollTo';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,6 +26,7 @@ export function useSmoothScroll(): void {
       wheelMultiplier: 0.9,
     });
 
+    setLenis(lenis);
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (t: number) => lenis.raf(t * 1000);
     gsap.ticker.add(tick);
@@ -32,6 +34,7 @@ export function useSmoothScroll(): void {
 
     return () => {
       gsap.ticker.remove(tick);
+      setLenis(null);
       lenis.destroy();
     };
   }, []);

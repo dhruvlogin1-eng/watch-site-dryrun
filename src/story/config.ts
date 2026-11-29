@@ -80,7 +80,7 @@ export const TEXT_CUES: [string, number, number | null][] = [
   ['[data-cue="s4"]', 885, 958],
   ['[data-cue="s5a"]', 1155, 1212],
   ['[data-cue="s5b"]', 1295, 1360],
-  ['[data-cue="s6"]', 1535, null],
+  ['[data-cue="s6"]', 1490, null],
 ];
 /** Hero wordmark scrolls away first. */
 export const HERO_OUT = { start: 20, length: 45 };

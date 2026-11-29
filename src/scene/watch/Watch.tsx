@@ -66,7 +66,7 @@ export function Watch({ mobile, ...props }: WatchProps) {
     for (const m of [materials.braceletBrushed, materials.braceletPolished]) {
       m.envMap = env;
       registerEnv(m, 0, Math.PI * 0.75);
-      m.envMapIntensity = m === materials.braceletBrushed ? 0.36 : 0.6;
+      m.envMapIntensity = m === materials.braceletBrushed ? 0.55 : 0.75;
       m.needsUpdate = true;
     }
     // The polished bezel sees the studio turned so a strip light runs across

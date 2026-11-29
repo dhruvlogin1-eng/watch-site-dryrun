@@ -1,5 +1,6 @@
 import { useId, useSyncExternalStore } from 'react';
 
+import { scrollToSection } from '../scroll/scrollTo';
 import { configStore, formatPrice, OPTIONS, priceOf, type Config, type Group } from '../config/configurator';
 
 const LEGENDS: Record<Group, string> = { dial: 'Dial', strap: 'Strap', case: 'Case' };
@@ -19,7 +20,7 @@ export function Configurator() {
       <p className="label">
         <span className="num">05</span> Configure
       </p>
-      <h2 id={`${id}-title`} className="display headline">
+      <h2 id={`${id}-title`} className="display headline" tabIndex={-1} data-focus-target>
         Make it yours.
       </h2>
 
@@ -61,7 +62,14 @@ export function Configurator() {
           {formatPrice(price)}
         </p>
       </div>
-      <a className="label reserve-link" href="#s7-reserve">
+      <a
+        className="label reserve-link"
+        href="#s7-reserve"
+        onClick={(e) => {
+          e.preventDefault();
+          scrollToSection('s7-reserve');
+        }}
+      >
         Reserve
       </a>
     </div>

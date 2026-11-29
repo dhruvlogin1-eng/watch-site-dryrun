@@ -3,8 +3,8 @@ import { useRef } from 'react';
 import { SECTION_VH } from '../story/config';
 import { useStory } from '../story/useStory';
 import { Configurator } from './Configurator';
-
-const FOOTER_NOTICE = 'Fictional brand - demo only, no real products or payments';
+import { Footer } from './Footer';
+import { Reserve } from './Reserve';
 
 /**
  * The page. Sections 1-6 are the scroll story: each is a tall section with a
@@ -56,7 +56,7 @@ export function Sections() {
           <div className="story-frame">
             <div className="copy copy--left" data-cue="s4">
               <p className="label"><span className="num">03</span> The movement</p>
-              <h2 id="s4-title" className="display headline">Eighteen thousand beats an hour, wound by hand.</h2>
+              <h2 id="s4-title" className="display headline" tabIndex={-1} data-focus-target>Eighteen thousand beats an hour, wound by hand.</h2>
             </div>
           </div>
         </section>
@@ -80,10 +80,10 @@ export function Sections() {
         </section>
       </div>
 
-      <section id="s7-reserve" className="section" aria-label="Reserve" />
-      <footer id="s8-footer" className="section footer">
-        <p className="label footer__notice">{FOOTER_NOTICE}</p>
-      </footer>
+      <section id="s7-reserve" className="reserve-section" aria-label="Reserve">
+        <Reserve />
+      </section>
+      <Footer />
     </main>
   );
 }
